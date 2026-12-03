@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>CARROM PRO — World Tour Edition</title>
+  <link rel="stylesheet" href="style.css" />
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;800;900&family=JetBrains+Mono:wght@600;800&display=swap" rel="stylesheet">
+</head>
+<body>
+  <!-- 2.5s Animated Splash Screen -->
+  <div id="loader-screen" class="screen active">
+    <div class="loader-content">
+      <div class="loader-puck">
+        <div class="loader-ring"></div>
+        <span class="crown-icon">♛</span>
+      </div>
+      <h1 class="brand-title">CARROM <span>PRO</span></h1>
+      <p class="brand-sub">PRECISION PHYSICS • WORLD ARENA</p>
+      <div class="progress-track">
+        <div id="loader-bar" class="progress-fill"></div>
+      </div>
+      <span id="loader-status" class="loader-status">CALIBRATING BOARD FRICTION...</span>
+    </div>
+  </div>
+
+  <!-- Main Menu & Lobby -->
+  <div id="menu-screen" class="screen">
+    <header class="top-bar">
+      <div class="logo-mini">♛ CARROM <span>PRO</span></div>
+      <div class="wallet-badges">
+        <div class="badge-pill level-pill">LVL <span id="ui-level">1</span></div>
+        <div class="badge-pill coin-pill">🪙 <span id="ui-coins">500</span></div>
+        <button id="btn-sound" class="icon-btn" title="Toggle Audio">🔊</button>
+      </div>
+    </header>
+
+    <main class="lobby-grid">
+      <!-- Left: Mode Selection -->
+      <section class="glass-card hero-card">
+        <div class="profile-row">
+          <input type="text" id="player-name-input" maxlength="14" placeholder="Enter Player Tag" value="Striker_01" />
+          <div class="rule-toggle">
+            <button class="mode-pill active" data-ruleset="classic">Classic ICF</button>
+            <button class="mode-pill" data-ruleset="blitz">60s Blitz</button>
+          </div>
+        </div>
+
+        <h2 class="section-heading">SELECT ARENA</h2>
+        <div class="mode-cards">
+          <button class="arena-btn primary-glow" id="btn-play-bot">
+            <div class="arena-icon">🤖</div>
+            <div class="arena-info">
+              <strong>VS PRO BOT</strong>
+              <span>Bank-shot & carom combo AI</span>
+            </div>
+            <select id="bot-difficulty" onclick="event.stopPropagation()">
+              <option value="casual">Casual</option>
+              <option value="pro" selected>Pro</option>
+              <option value="grandmaster">Grandmaster</option>
+            </select>
+          </button>
+
+          <button class="arena-btn" id="btn-play-local">
+            <div class="arena-icon">⚔️</div>
+            <div class="arena-info">
+              <strong>PASS & PLAY (2P)</strong>
+              <span>Auto-flip 180° shared screen</span>
+            </div>
+            <span class="arrow">→</span>
+          </button>
+
+          <button class="arena-btn accent-glow" id="btn-open-online">
+            <div class="arena-icon">🌐</div>
+            <div class="arena-info">
+              <strong>ONLINE ROOM MATCH</strong>
+              <span>Play friends across devices via Room Code</span>
+            </div>
+            <span id="server-badge" class="status-tag">P2P READY</span>
+          </button>
+        </div>
+
+        <!-- Online Room Drawer -->
+        <div id="online-drawer" class="online-drawer hidden">
+          <div class="drawer-tabs">
+            <button id="btn-create-room" class="action-btn gold-btn">CREATE ROOM</button>
+            <div class="join-box">
+              <input type="text" id="room-code-input" maxlength="6" placeholder="ROOM CODE" />
+              <button id="btn-join-room" class="action-btn cyan-btn">JOIN</button>
+            </div>
+          </div>
+          <div id="room-status-box" class="room-status hidden">
+            <span>ROOM CODE: <strong id="display-room-code">------</strong></span>
+            <button id="btn-copy-code" class="mini-btn">COPY</button>
+            <p id="room-wait-msg">Share this 6-letter code with your friend...</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right: Striker Armory -->
+      <section class="glass-card armory-card">
+        <div class="armory-header">
+          <h2 class="section-heading">STRIKER ARMORY</h2>
+          <span class="hint-text">Equip custom trails & skins</span>
+        </div>
+        <div id="striker-grid" class="striker-grid"></div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Active Match Screen -->
+  <div id="game-screen" class="screen">
+    <!-- HUD Top -->
+    <div class="match-hud">
+      <div id="p1-card" class="player-hud active-turn">
+        <div class="p-badge white-puck">W</div>
+        <div class="p-meta">
+          <span id="hud-p1-name" class="p-name">Player 1</span>
+          <span id="hud-p1-score" class="p-score">0 / 9</span>
+        </div>
+      </div>
+
+      <div class="center-hud">
+        <div id="queen-pill" class="queen-status">♛ QUEEN: ON BOARD</div>
+        <div id="timer-pill" class="timer-badge hidden">01:00</div>
+        <div id="streak-pill" class="streak-badge hidden">🔥 2X STREAK</div>
+      </div>
+
+      <div id="p2-card" class="player-hud">
+        <div class="p-meta right">
+          <span id="hud-p2-name" class="p-name">Pro Bot</span>
+          <span id="hud-p2-score" class="p-score">0 / 9</span>
+        </div>
+        <div class="p-badge black-puck">B</div>
+      </div>
+    </div>
+
+    <!-- Floating Toast Banner -->
+    <div id="toast-banner" class="toast-banner">SLIDE STRIKER OR DRAG BACK TO SHOOT</div>
+
+    <!-- Canvas Container -->
+    <div id="board-stage" class="board-stage">
+      <canvas id="carrom-canvas" width="760" height="760"></canvas>
+      <div id="emote-bubble" class="emote-bubble hidden">🔥</div>
+    </div>
+
+    <!-- Bottom Controls -->
+    <div class="controls-dock">
+      <div class="slider-wrapper">
+        <span class="slider-label">◀ SLIDE STRIKER ▶</span>
+        <input type="range" id="striker-slider" min="0" max="100" value="50" />
+      </div>
+
+      <div class="dock-actions">
+        <div class="emote-bar">
+          <button class="emote-btn" data-emote="🔥">🔥</button>
+          <button class="emote-btn" data-emote="😎">😎</button>
+          <button class="emote-btn" data-emote="😱">😱</button>
+          <button class="emote-btn" data-emote="👑">👑</button>
+        </div>
+        <button id="btn-quit-match" class="quit-btn">EXIT</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Match Over Modal -->
+  <div id="gameover-modal" class="modal-overlay hidden">
+    <div class="glass-card modal-card">
+      <div class="trophy-anim">🏆</div>
+      <h2 id="winner-title">VICTORY!</h2>
+      <p id="winner-subtitle">Queen Covered + Board Cleared</p>
+      <div class="reward-summary">
+        <div class="reward-item"><span>COINS EARNED</span><strong id="reward-coins">+150 🪙</strong></div>
+        <div class="reward-item"><span>XP GAINED</span><strong id="reward-xp">+220 XP</strong></div>
+      </div>
+      <div class="modal-btns">
+        <button id="btn-rematch" class="action-btn gold-btn">PLAY AGAIN</button>
+        <button id="btn-back-lobby" class="action-btn">LOBBY</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- PeerJS WebRTC Client (works natively on Vercel & GitHub Pages) -->
+  <script src="https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js"></script>
+  <script src="audio.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>
