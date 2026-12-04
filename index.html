@@ -8,7 +8,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;800;900&family=JetBrains+Mono:wght@600;800&display=swap" rel="stylesheet">
 </head>
 <body>
-  <!-- 2.5s Animated Splash Screen -->
+  <!-- 1. Animated Splash Screen -->
   <div id="loader-screen" class="screen active">
     <div class="loader-content">
       <div class="loader-puck">
@@ -24,14 +24,81 @@
     </div>
   </div>
 
-  <!-- Main Menu & Lobby -->
+  <!-- 2. Strong Auth Screen (Sign In / Register / Guest Mode) -->
+  <div id="auth-screen" class="screen">
+    <div class="auth-wrapper">
+      <div class="glass-card auth-card">
+        <div class="auth-logo">♛ CARROM <span>PRO</span></div>
+        <p class="auth-tagline">Encrypted cloud profile for cross-device coins, skins & rank</p>
+
+        <div class="auth-tabs">
+          <button type="button" class="auth-tab active" data-auth-tab="signin">SIGN IN</button>
+          <button type="button" class="auth-tab" data-auth-tab="register">CREATE ACCOUNT</button>
+        </div>
+
+        <form id="auth-form" class="auth-form" autocomplete="off">
+          <!-- Sign-In Identifier -->
+          <div id="group-login-id" class="input-group">
+            <label for="auth-login-id">EMAIL OR PLAYER TAG</label>
+            <input type="text" id="auth-login-id" placeholder="you@example.com or Mahtab_Pro" />
+          </div>
+
+          <!-- Registration-Only Fields -->
+          <div id="group-reg-fields" class="reg-fields hidden">
+            <div class="input-group">
+              <label for="auth-email">EMAIL ADDRESS</label>
+              <input type="email" id="auth-email" placeholder="you@example.com" />
+            </div>
+
+            <div class="input-group">
+              <label for="auth-username">PLAYER TAG (3–16 CHARS)</label>
+              <input type="text" id="auth-username" maxlength="16" placeholder="e.g. Mahtab_Pro" />
+            </div>
+          </div>
+
+          <!-- Password Field with Show/Hide Toggle -->
+          <div class="input-group">
+            <label for="auth-password">STRONG PASSWORD</label>
+            <div class="password-box">
+              <input type="password" id="auth-password" maxlength="64" placeholder="Enter password" required />
+              <button type="button" id="btn-toggle-pass" class="eye-btn" title="Show/Hide Password">👁️</button>
+            </div>
+            <div id="pass-meter-wrap" class="pass-meter-wrap hidden">
+              <div class="pass-meter-bar"><div id="pass-meter-fill"></div></div>
+              <span id="pass-strength-text">Min 8 chars: Uppercase, Lowercase, Number & Symbol</span>
+            </div>
+          </div>
+
+          <!-- Confirm Password (Register Only) -->
+          <div id="group-confirm-pass" class="input-group hidden">
+            <label for="auth-confirm">CONFIRM PASSWORD</label>
+            <input type="password" id="auth-confirm" maxlength="64" placeholder="Re-enter strong password" />
+          </div>
+
+          <div id="auth-error" class="auth-error hidden"></div>
+
+          <button type="submit" id="btn-auth-submit" class="action-btn gold-btn full-btn">SIGN IN TO ARENA</button>
+        </form>
+
+        <div class="auth-divider"><span>OR</span></div>
+
+        <button type="button" id="btn-guest-mode" class="action-btn guest-btn full-btn">
+          🎮 PLAY AS GUEST (LOCAL ONLY)
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3. Main Menu & Lobby -->
   <div id="menu-screen" class="screen">
     <header class="top-bar">
       <div class="logo-mini">♛ CARROM <span>PRO</span></div>
       <div class="wallet-badges">
+        <div id="db-sync-pill" class="badge-pill db-pill">☁️ CLOUD</div>
         <div class="badge-pill level-pill">LVL <span id="ui-level">1</span></div>
         <div class="badge-pill coin-pill">🪙 <span id="ui-coins">500</span></div>
         <button id="btn-sound" class="icon-btn" title="Toggle Audio">🔊</button>
+        <button id="btn-logout" class="logout-btn" title="Sign Out">LOGOUT</button>
       </div>
     </header>
 
@@ -39,16 +106,23 @@
       <!-- Left: Mode Selection -->
       <section class="glass-card hero-card">
         <div class="profile-row">
-          <input type="text" id="player-name-input" maxlength="14" placeholder="Enter Player Tag" value="Striker_01" />
+          <div class="account-pill">
+            <span class="acct-avatar">♛</span>
+            <div>
+              <strong id="ui-player-tag">Striker_01</strong>
+              <span id="ui-account-type" class="acct-sub">Verified Cloud Account</span>
+            </div>
+          </div>
+
           <div class="rule-toggle">
-            <button class="mode-pill active" data-ruleset="classic">Classic ICF</button>
-            <button class="mode-pill" data-ruleset="blitz">60s Blitz</button>
+            <button type="button" class="mode-pill active" data-ruleset="classic">Classic ICF</button>
+            <button type="button" class="mode-pill" data-ruleset="blitz">60s Blitz</button>
           </div>
         </div>
 
         <h2 class="section-heading">SELECT ARENA</h2>
         <div class="mode-cards">
-          <button class="arena-btn primary-glow" id="btn-play-bot">
+          <button type="button" class="arena-btn primary-glow" id="btn-play-bot">
             <div class="arena-icon">🤖</div>
             <div class="arena-info">
               <strong>VS PRO BOT</strong>
@@ -61,7 +135,7 @@
             </select>
           </button>
 
-          <button class="arena-btn" id="btn-play-local">
+          <button type="button" class="arena-btn" id="btn-play-local">
             <div class="arena-icon">⚔️</div>
             <div class="arena-info">
               <strong>PASS & PLAY (2P)</strong>
@@ -70,7 +144,7 @@
             <span class="arrow">→</span>
           </button>
 
-          <button class="arena-btn accent-glow" id="btn-open-online">
+          <button type="button" class="arena-btn accent-glow" id="btn-open-online">
             <div class="arena-icon">🌐</div>
             <div class="arena-info">
               <strong>ONLINE ROOM MATCH</strong>
@@ -83,34 +157,45 @@
         <!-- Online Room Drawer -->
         <div id="online-drawer" class="online-drawer hidden">
           <div class="drawer-tabs">
-            <button id="btn-create-room" class="action-btn gold-btn">CREATE ROOM</button>
+            <button type="button" id="btn-create-room" class="action-btn gold-btn">CREATE ROOM</button>
             <div class="join-box">
               <input type="text" id="room-code-input" maxlength="6" placeholder="ROOM CODE" />
-              <button id="btn-join-room" class="action-btn cyan-btn">JOIN</button>
+              <button type="button" id="btn-join-room" class="action-btn cyan-btn">JOIN</button>
             </div>
           </div>
           <div id="room-status-box" class="room-status hidden">
             <span>ROOM CODE: <strong id="display-room-code">------</strong></span>
-            <button id="btn-copy-code" class="mini-btn">COPY</button>
+            <button type="button" id="btn-copy-code" class="mini-btn">COPY</button>
             <p id="room-wait-msg">Share this 6-letter code with your friend...</p>
           </div>
         </div>
       </section>
 
-      <!-- Right: Striker Armory -->
-      <section class="glass-card armory-card">
-        <div class="armory-header">
-          <h2 class="section-heading">STRIKER ARMORY</h2>
-          <span class="hint-text">Equip custom trails & skins</span>
-        </div>
-        <div id="striker-grid" class="striker-grid"></div>
-      </section>
+      <!-- Right: Striker Armory & Global Leaderboard -->
+      <div class="right-column">
+        <section class="glass-card armory-card">
+          <div class="armory-header">
+            <h2 class="section-heading">STRIKER ARMORY</h2>
+            <span class="hint-text">Equip custom trails & skins</span>
+          </div>
+          <div id="striker-grid" class="striker-grid"></div>
+        </section>
+
+        <section class="glass-card leaderboard-card">
+          <div class="armory-header">
+            <h2 class="section-heading">TOP STRIKERS (GLOBAL DB)</h2>
+            <button type="button" id="btn-refresh-lb" class="mini-btn">REFRESH</button>
+          </div>
+          <div id="leaderboard-list" class="leaderboard-list">
+            <div class="lb-empty">Loading rankings...</div>
+          </div>
+        </section>
+      </div>
     </main>
   </div>
 
-  <!-- Active Match Screen -->
+  <!-- 4. Active Match Screen -->
   <div id="game-screen" class="screen">
-    <!-- HUD Top -->
     <div class="match-hud">
       <div id="p1-card" class="player-hud active-turn">
         <div class="p-badge white-puck">W</div>
@@ -135,16 +220,13 @@
       </div>
     </div>
 
-    <!-- Floating Toast Banner -->
     <div id="toast-banner" class="toast-banner">SLIDE STRIKER OR DRAG BACK TO SHOOT</div>
 
-    <!-- Canvas Container -->
     <div id="board-stage" class="board-stage">
       <canvas id="carrom-canvas" width="760" height="760"></canvas>
       <div id="emote-bubble" class="emote-bubble hidden">🔥</div>
     </div>
 
-    <!-- Bottom Controls -->
     <div class="controls-dock">
       <div class="slider-wrapper">
         <span class="slider-label">◀ SLIDE STRIKER ▶</span>
@@ -153,12 +235,12 @@
 
       <div class="dock-actions">
         <div class="emote-bar">
-          <button class="emote-btn" data-emote="🔥">🔥</button>
-          <button class="emote-btn" data-emote="😎">😎</button>
-          <button class="emote-btn" data-emote="😱">😱</button>
-          <button class="emote-btn" data-emote="👑">👑</button>
+          <button type="button" class="emote-btn" data-emote="🔥">🔥</button>
+          <button type="button" class="emote-btn" data-emote="😎">😎</button>
+          <button type="button" class="emote-btn" data-emote="😱">😱</button>
+          <button type="button" class="emote-btn" data-emote="👑">👑</button>
         </div>
-        <button id="btn-quit-match" class="quit-btn">EXIT</button>
+        <button type="button" id="btn-quit-match" class="quit-btn">EXIT</button>
       </div>
     </div>
   </div>
@@ -174,13 +256,13 @@
         <div class="reward-item"><span>XP GAINED</span><strong id="reward-xp">+220 XP</strong></div>
       </div>
       <div class="modal-btns">
-        <button id="btn-rematch" class="action-btn gold-btn">PLAY AGAIN</button>
-        <button id="btn-back-lobby" class="action-btn">LOBBY</button>
+        <button type="button" id="btn-rematch" class="action-btn gold-btn">PLAY AGAIN</button>
+        <button type="button" id="btn-back-lobby" class="action-btn">LOBBY</button>
       </div>
     </div>
   </div>
 
-  <!-- PeerJS WebRTC Client (works natively on Vercel & GitHub Pages) -->
+  <!-- PeerJS WebRTC Client -->
   <script src="https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js"></script>
   <script src="audio.js"></script>
   <script src="game.js"></script>

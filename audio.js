@@ -1,4 +1,4 @@
-class SoundFX {
+class CarromAudio {
   constructor() {
     this.ctx = null;
     this.enabled = true;
@@ -7,9 +7,9 @@ class SoundFX {
   init() {
     if (!this.ctx) {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (AudioCtx) this.ctx = new AudioCtx();
+      this.ctx = new AudioCtx();
     }
-    if (this.ctx && this.ctx.state === 'suspended') {
+    if (this.ctx.state === 'suspended') {
       this.ctx.resume();
     }
   }
@@ -19,21 +19,19 @@ class SoundFX {
     return this.enabled;
   }
 
-  playClack(speed = 10) {
+  playClack(speed) {
     if (!this.enabled) return;
     this.init();
-    if (!this.ctx) return;
-
+    const intensity = Math.min(1, Math.max(0.08, speed / 26));
     const now = this.ctx.currentTime;
-    const vol = Math.min(0.65, Math.max(0.04, speed / 34));
 
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
     osc.type = 'triangle';
-    osc.frequency.setValueAtTime(520 + Math.min(480, speed * 18), now);
+    osc.frequency.setValueAtTime(520 + intensity * 460, now);
     osc.frequency.exponentialRampToValueAtTime(140, now + 0.055);
 
-    gain.gain.setValueAtTime(vol, now);
+    gain.gain.setValueAtTime(intensity * 0.42, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
 
     osc.connect(gain);
@@ -42,67 +40,58 @@ class SoundFX {
     osc.stop(now + 0.065);
   }
 
-  playWall(speed = 8) {
+  playWall(speed) {
     if (!this.enabled) return;
     this.init();
-    if (!this.ctx) return;
-
+    const intensity = Math.min(1, Math.max(0.06, speed / 28));
     const now = this.ctx.currentTime;
-    const vol = Math.min(0.5, Math.max(0.03, speed / 38));
 
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
     osc.type = 'sine';
     osc.frequency.setValueAtTime(210, now);
-    osc.frequency.exponentialRampToValueAtTime(75, now + 0.07);
+    osc.frequency.exponentialRampToValueAtTime(75, now + 0.08);
 
-    gain.gain.setValueAtTime(vol, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.075);
+    gain.gain.setValueAtTime(intensity * 0.32, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.085);
 
     osc.connect(gain);
     gain.connect(this.ctx.destination);
     osc.start(now);
-    osc.stop(now + 0.08);
+    osc.stop(now + 0.09);
   }
 
   playPocket(isQueen = false) {
     if (!this.enabled) return;
     this.init();
-    if (!this.ctx) return;
-
     const now = this.ctx.currentTime;
-    const notes = isQueen ? [523.25, 659.25, 783.99, 1046.5] : [392.0, 523.25, 659.25];
+    const notes = isQueen ? [523.25, 659.25, 783.99, 1046.5] : [440, 587.33];
 
-    notes.forEach((freq, idx) => {
+    notes.forEach((freq, i) => {
       const osc = this.ctx.createOscillator();
       const gain = this.ctx.createGain();
       osc.type = 'sine';
-      osc.frequency.setValueAtTime(freq, now + idx * 0.055);
-      gain.gain.setValueAtTime(0.24, now + idx * 0.055);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.055 + 0.22);
-
+      osc.frequency.setValueAtTime(freq, now + i * 0.07);
+      gain.gain.setValueAtTime(0.22, now + i * 0.07);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.07 + 0.24);
       osc.connect(gain);
       gain.connect(this.ctx.destination);
-      osc.start(now + idx * 0.055);
-      osc.stop(now + idx * 0.055 + 0.24);
+      osc.start(now + i * 0.07);
+      osc.stop(now + i * 0.07 + 0.25);
     });
   }
 
   playFoul() {
     if (!this.enabled) return;
     this.init();
-    if (!this.ctx) return;
-
     const now = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
     osc.type = 'sawtooth';
-    osc.frequency.setValueAtTime(175, now);
+    osc.frequency.setValueAtTime(165, now);
     osc.frequency.linearRampToValueAtTime(95, now + 0.28);
-
-    gain.gain.setValueAtTime(0.25, now);
+    gain.gain.setValueAtTime(0.22, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
-
     osc.connect(gain);
     gain.connect(this.ctx.destination);
     osc.start(now);
@@ -110,4 +99,4 @@ class SoundFX {
   }
 }
 
-window.sfx = new SoundFX();
+window.sfx = new CarromAudio();

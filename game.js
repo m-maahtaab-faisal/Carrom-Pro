@@ -1,4 +1,7 @@
 (() => {
+  // Your Firebase Realtime Database Endpoint
+  const FIREBASE_DB_URL = 'https://carrom-pro-1a302-default-rtdb.firebaseio.com';
+
   const BOARD_SIZE = 760;
   const FRAME_WIDTH = 56;
   const PLAY_MIN = FRAME_WIDTH;
@@ -30,26 +33,446 @@
     { id: 'royal', name: 'Royal Maharaja', cost: 900, color: '#a855f7', rim: '#f5b942', trail: 'rgba(245, 185, 66, 0.65)' }
   ];
 
-  const profile = JSON.parse(localStorage.getItem('carrom_pro_save') || 'null') || {
+  // ==========================================
+  // 1. STRONG PBKDF2 AUTH & CLOUD DATABASE
+  // ==========================================
+  let profile = {
+    isGuest: true,
+    email: '',
+    displayName: 'Guest',
+    salt: '',
+    passwordHash: '',
     coins: 500,
     xp: 0,
+    wins: 0,
+    matches: 0,
     unlocked: ['ivory'],
     equipped: 'ivory'
   };
 
-  function saveProfile() {
-    localStorage.setItem('carrom_pro_save', JSON.stringify(profile));
-    updateWalletUI();
+  function getPlayerKey(name) {
+    return (name || 'player')
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9_-]/g, '_')
+      .slice(0, 20) || 'player';
   }
 
-  function updateWalletUI() {
+  function generateSaltHex() {
+    const bytes = new Uint8Array(16);
+    crypto.getRandomValues(bytes);
+    return Array.from(bytes).map(b => b.toString(16).padStart(2, '0')).join('');
+  }
+
+  // 100,000-iteration PBKDF2-HMAC-SHA256 cryptographic password derivation
+  async function derivePasswordHash(password, saltHex) {
+    const enc = new TextEncoder();
+    const keyMaterial = await crypto.subtle.importKey(
+      'raw',
+      enc.encode(password),
+      { name: 'PBKDF2' },
+      false,
+      ['deriveBits']
+    );
+    const derivedBits = await crypto.subtle.deriveBits(
+      {
+        name: 'PBKDF2',
+        salt: enc.encode('carrom_pro_v2_' + saltHex),
+        iterations: 100000,
+        hash: 'SHA-256'
+      },
+      keyMaterial,
+      256
+    );
+    return Array.from(new Uint8Array(derivedBits))
+      .map(b => b.toString(16).padStart(2, '0'))
+      .join('');
+  }
+
+  function evaluatePasswordStrength(pw) {
+    let score = 0;
+    const checks = {
+      length: pw.length >= 8,
+      upper: /[A-Z]/.test(pw),
+      lower: /[a-z]/.test(pw),
+      number: /[0-9]/.test(pw),
+      symbol: /[^A-Za-z0-9]/.test(pw)
+    };
+    if (checks.length) score++;
+    if (checks.upper) score++;
+    if (checks.lower) score++;
+    if (checks.number) score++;
+    if (checks.symbol) score++;
+    const valid = checks.length && checks.upper && checks.lower && checks.number && checks.symbol;
+    return { score, valid, checks };
+  }
+
+  function setDbStatus(text, isOnline) {
+    const pill = document.getElementById('db-sync-pill');
+    if (!pill) return;
+    pill.textContent = text;
+    pill.classList.toggle('offline', !isOnline);
+  }
+
+  function updateAccountUI() {
     const level = Math.floor(profile.xp / 300) + 1;
     document.getElementById('ui-level').textContent = level;
     document.getElementById('ui-coins').textContent = profile.coins;
+    document.getElementById('ui-player-tag').textContent = profile.displayName;
+    document.getElementById('ui-account-type').textContent = profile.isGuest
+      ? 'Guest Mode (Local Only)'
+      : `${profile.email} • Cloud Synced`;
   }
 
-  // PeerJS WebRTC State (Serverless Cross-Device Multiplayer for Vercel)
-  const PEER_PREFIX = 'carrompro26-';
+  async function saveProfile() {
+    updateAccountUI();
+
+    if (profile.isGuest) {
+      localStorage.setItem('carrom_pro_guest', JSON.stringify(profile));
+      setDbStatus('👤 GUEST MODE', false);
+      return;
+    }
+
+    localStorage.setItem('carrom_pro_session', JSON.stringify({
+      username: profile.displayName,
+      passwordHash: profile.passwordHash
+    }));
+
+    const key = getPlayerKey(profile.displayName);
+    setDbStatus('⏳ SAVING...', true);
+    try {
+      const res = await fetch(`${FIREBASE_DB_URL}/players/${key}.json`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          displayName: profile.displayName,
+          email: profile.email,
+          salt: profile.salt,
+          passwordHash: profile.passwordHash,
+          coins: profile.coins,
+          xp: profile.xp,
+          wins: profile.wins || 0,
+          matches: profile.matches || 0,
+          unlocked: profile.unlocked,
+          equipped: profile.equipped,
+          updatedAt: Date.now()
+        })
+      });
+      if (!res.ok) throw new Error('Firebase write error');
+      setDbStatus('☁️ CLOUD SYNCED', true);
+      fetchLeaderboard();
+    } catch (_) {
+      setDbStatus('⚠️ OFFLINE CACHE', false);
+    }
+  }
+
+  async function fetchLeaderboard() {
+    const list = document.getElementById('leaderboard-list');
+    if (!list) return;
+
+    try {
+      const res = await fetch(`${FIREBASE_DB_URL}/players.json`);
+      if (!res.ok) throw new Error('Leaderboard fetch error');
+      const all = await res.json();
+      if (!all) {
+        list.innerHTML = '<div class="lb-empty">No cloud players yet. Be the first!</div>';
+        return;
+      }
+
+      const sorted = Object.values(all)
+        .filter(p => p && p.displayName)
+        .sort((a, b) => (b.xp || 0) - (a.xp || 0))
+        .slice(0, 10);
+
+      const myKey = profile.isGuest ? '' : getPlayerKey(profile.displayName);
+      list.innerHTML = sorted.map((p, idx) => {
+        const lvl = Math.floor((p.xp || 0) / 300) + 1;
+        const isMe = !profile.isGuest && getPlayerKey(p.displayName) === myKey;
+        return `
+          <div class="lb-row ${isMe ? 'me' : ''}">
+            <span><span class="lb-rank">#${idx + 1}</span>${p.displayName}</span>
+            <span class="lb-stats">LVL ${lvl} • ${p.wins || 0}W • 🪙 ${p.coins || 0}</span>
+          </div>
+        `;
+      }).join('');
+    } catch (_) {
+      list.innerHTML = '<div class="lb-empty">Unable to load cloud leaderboard</div>';
+    }
+  }
+
+  function enterLobby() {
+    updateAccountUI();
+    renderArmory();
+    fetchLeaderboard();
+    showScreen('menu');
+  }
+
+  // Auth Form Interactions
+  let currentAuthTab = 'signin';
+  const authErrorBox = document.getElementById('auth-error');
+  const passInput = document.getElementById('auth-password');
+
+  function showAuthError(msg) {
+    authErrorBox.textContent = msg;
+    authErrorBox.classList.remove('hidden');
+  }
+
+  function clearAuthError() {
+    authErrorBox.classList.add('hidden');
+  }
+
+  document.getElementById('btn-toggle-pass').onclick = () => {
+    const isHidden = passInput.type === 'password';
+    passInput.type = isHidden ? 'text' : 'password';
+    document.getElementById('btn-toggle-pass').textContent = isHidden ? '🙈' : '👁️';
+  };
+
+  passInput.addEventListener('input', () => {
+    if (currentAuthTab !== 'register') return;
+    const { score, valid } = evaluatePasswordStrength(passInput.value);
+    const fill = document.getElementById('pass-meter-fill');
+    const txt = document.getElementById('pass-strength-text');
+    const pct = (score / 5) * 100;
+    fill.style.width = `${pct}%`;
+
+    if (score <= 2) {
+      fill.style.background = '#f43f5e';
+      txt.textContent = 'Weak — Need 8+ chars, Uppercase, Lowercase, Number & Symbol';
+    } else if (!valid) {
+      fill.style.background = '#f5b942';
+      txt.textContent = 'Medium — Include Uppercase, Lowercase, Number & Symbol';
+    } else {
+      fill.style.background = '#10b981';
+      txt.textContent = 'Strong Password ✓';
+    }
+  });
+
+  document.querySelectorAll('.auth-tab').forEach(tab => {
+    tab.onclick = () => {
+      document.querySelectorAll('.auth-tab').forEach(t => t.classList.remove('active'));
+      tab.classList.add('active');
+      currentAuthTab = tab.dataset.authTab;
+      clearAuthError();
+
+      const isRegister = currentAuthTab === 'register';
+      document.getElementById('group-login-id').classList.toggle('hidden', isRegister);
+      document.getElementById('group-reg-fields').classList.toggle('hidden', !isRegister);
+      document.getElementById('group-confirm-pass').classList.toggle('hidden', !isRegister);
+      document.getElementById('pass-meter-wrap').classList.toggle('hidden', !isRegister);
+
+      document.getElementById('btn-auth-submit').textContent = isRegister
+        ? 'CREATE SECURE ACCOUNT'
+        : 'SIGN IN TO ARENA';
+    };
+  });
+
+  document.getElementById('auth-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    clearAuthError();
+    window.sfx.init();
+
+    const submitBtn = document.getElementById('btn-auth-submit');
+    const prevLabel = submitBtn.textContent;
+    const rawPass = passInput.value;
+
+    if (currentAuthTab === 'register') {
+      const email = document.getElementById('auth-email').value.trim().toLowerCase();
+      const rawUser = document.getElementById('auth-username').value.trim();
+      const confirmPass = document.getElementById('auth-confirm').value;
+
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        return showAuthError('Enter a valid email address.');
+      }
+      if (!/^[a-zA-Z0-9_-]{3,16}$/.test(rawUser)) {
+        return showAuthError('Player Tag must be 3–16 characters (letters, numbers, _ or -).');
+      }
+      const strength = evaluatePasswordStrength(rawPass);
+      if (!strength.valid) {
+        return showAuthError('Password must be 8+ chars with uppercase, lowercase, number, and symbol.');
+      }
+      if (rawPass !== confirmPass) {
+        return showAuthError('Passwords do not match.');
+      }
+
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'CREATING ACCOUNT...';
+
+      try {
+        const key = getPlayerKey(rawUser);
+        const allRes = await fetch(`${FIREBASE_DB_URL}/players.json`);
+        if (!allRes.ok) throw new Error('Database unreachable. Check Firebase Rules.');
+        const allPlayers = (await allRes.json()) || {};
+
+        if (allPlayers[key] && allPlayers[key].passwordHash) {
+          return showAuthError('That Player Tag is already registered. Choose another tag or Sign In.');
+        }
+        const emailExists = Object.values(allPlayers).some(
+          p => p && p.email && p.email.toLowerCase() === email
+        );
+        if (emailExists) {
+          return showAuthError('An account with this Email already exists. Switch to SIGN IN.');
+        }
+
+        const salt = generateSaltHex();
+        const passHash = await derivePasswordHash(rawPass, salt);
+
+        profile = {
+          isGuest: false,
+          email,
+          displayName: rawUser,
+          salt,
+          passwordHash: passHash,
+          coins: 500,
+          xp: 0,
+          wins: 0,
+          matches: 0,
+          unlocked: ['ivory'],
+          equipped: 'ivory'
+        };
+
+        await saveProfile();
+        enterLobby();
+      } catch (err) {
+        showAuthError(err.message || 'Registration failed. Check internet connection.');
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = prevLabel;
+      }
+    } else {
+      const loginId = document.getElementById('auth-login-id').value.trim();
+      if (!loginId) {
+        return showAuthError('Enter your Email or Player Tag.');
+      }
+      if (!rawPass) {
+        return showAuthError('Enter your password.');
+      }
+
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'AUTHENTICATING...';
+
+      try {
+        let account = null;
+
+        if (loginId.includes('@')) {
+          const allRes = await fetch(`${FIREBASE_DB_URL}/players.json`);
+          if (!allRes.ok) throw new Error('Database unreachable.');
+          const allPlayers = (await allRes.json()) || {};
+          account = Object.values(allPlayers).find(
+            p => p && p.email && p.email.toLowerCase() === loginId.toLowerCase()
+          );
+        } else {
+          const key = getPlayerKey(loginId);
+          const res = await fetch(`${FIREBASE_DB_URL}/players/${key}.json`);
+          if (!res.ok) throw new Error('Database unreachable.');
+          account = await res.json();
+        }
+
+        if (!account || !account.passwordHash || !account.salt) {
+          return showAuthError('Account not found. Check your Email/Player Tag or Create an Account.');
+        }
+
+        const computedHash = await derivePasswordHash(rawPass, account.salt);
+        if (computedHash !== account.passwordHash) {
+          return showAuthError('Invalid password. Please try again.');
+        }
+
+        profile = {
+          isGuest: false,
+          email: account.email || '',
+          displayName: account.displayName,
+          salt: account.salt,
+          passwordHash: account.passwordHash,
+          coins: typeof account.coins === 'number' ? account.coins : 500,
+          xp: account.xp || 0,
+          wins: account.wins || 0,
+          matches: account.matches || 0,
+          unlocked: Array.isArray(account.unlocked) ? account.unlocked : ['ivory'],
+          equipped: account.equipped || 'ivory'
+        };
+
+        localStorage.setItem('carrom_pro_session', JSON.stringify({
+          username: profile.displayName,
+          passwordHash: profile.passwordHash
+        }));
+        setDbStatus('☁️ CLOUD LOADED', true);
+        enterLobby();
+      } catch (err) {
+        showAuthError(err.message || 'Sign in failed. Check internet connection.');
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = prevLabel;
+      }
+    }
+  });
+
+  document.getElementById('btn-guest-mode').onclick = () => {
+    window.sfx.init();
+    const savedGuest = JSON.parse(localStorage.getItem('carrom_pro_guest') || 'null');
+    if (savedGuest && typeof savedGuest.coins === 'number') {
+      profile = { ...savedGuest, isGuest: true };
+    } else {
+      const guestNum = Math.floor(100 + Math.random() * 899);
+      profile = {
+        isGuest: true,
+        email: '',
+        displayName: `Guest_${guestNum}`,
+        salt: '',
+        passwordHash: '',
+        coins: 500,
+        xp: 0,
+        wins: 0,
+        matches: 0,
+        unlocked: ['ivory'],
+        equipped: 'ivory'
+      };
+      localStorage.setItem('carrom_pro_guest', JSON.stringify(profile));
+    }
+    setDbStatus('👤 GUEST MODE', false);
+    enterLobby();
+  };
+
+  document.getElementById('btn-logout').onclick = () => {
+    localStorage.removeItem('carrom_pro_session');
+    cleanupPeer();
+    clearAuthError();
+    passInput.value = '';
+    showScreen('auth');
+  };
+
+  async function tryRestoreSavedSession() {
+    const saved = JSON.parse(localStorage.getItem('carrom_pro_session') || 'null');
+    if (!saved || !saved.username || !saved.passwordHash) return false;
+
+    try {
+      const key = getPlayerKey(saved.username);
+      const res = await fetch(`${FIREBASE_DB_URL}/players/${key}.json`);
+      if (!res.ok) return false;
+      const data = await res.json();
+      if (data && data.passwordHash === saved.passwordHash) {
+        profile = {
+          isGuest: false,
+          email: data.email || '',
+          displayName: data.displayName || saved.username,
+          salt: data.salt || '',
+          passwordHash: data.passwordHash,
+          coins: typeof data.coins === 'number' ? data.coins : 500,
+          xp: data.xp || 0,
+          wins: data.wins || 0,
+          matches: data.matches || 0,
+          unlocked: Array.isArray(data.unlocked) ? data.unlocked : ['ivory'],
+          equipped: data.equipped || 'ivory'
+        };
+        setDbStatus('☁️ CLOUD SYNCED', true);
+        return true;
+      }
+    } catch (_) {}
+    return false;
+  }
+
+  // ==========================================
+  // 2. PEERJS WEBRTC P2P MULTIPLAYER ENGINE
+  // ==========================================
+  const PEER_PREFIX = 'carrompro1a302-';
   let peer = null;
   let conn = null;
 
@@ -81,11 +504,10 @@
     conn = connection;
 
     conn.on('open', () => {
-      const myName = document.getElementById('player-name-input').value.trim() || (isHost ? 'Host' : 'Guest');
       if (!isHost) {
         sendNet({
           type: 'hello',
-          name: myName,
+          name: profile.displayName,
           strikerId: profile.equipped
         });
       }
@@ -95,11 +517,10 @@
       if (!msg || typeof msg !== 'object') return;
 
       if (msg.type === 'hello' && isHost) {
-        const hostName = document.getElementById('player-name-input').value.trim() || 'Host';
         const matchConfig = {
           type: 'start_match',
           ruleset: rulesetForHost,
-          p1Name: hostName,
+          p1Name: profile.displayName,
           p2Name: msg.name || 'Guest',
           p1Striker: profile.equipped,
           p2Striker: msg.strikerId || 'neon'
@@ -168,6 +589,9 @@
     });
   }
 
+  // ==========================================
+  // 3. CANVAS & RESPONSIVE SIZING
+  // ==========================================
   const canvas = document.getElementById('carrom-canvas');
   const boardStage = document.getElementById('board-stage');
   const ctx = canvas.getContext('2d');
@@ -217,6 +641,7 @@
 
   const screens = {
     loader: document.getElementById('loader-screen'),
+    auth: document.getElementById('auth-screen'),
     menu: document.getElementById('menu-screen'),
     game: document.getElementById('game-screen')
   };
@@ -244,11 +669,13 @@
     const bar = document.getElementById('loader-bar');
     const status = document.getElementById('loader-status');
     const steps = [
-      { pct: 32, text: 'POLISHING ROSEWOOD FRAME...' },
-      { pct: 68, text: 'CONNECTING P2P ARENA...' },
+      { pct: 35, text: 'POLISHING ROSEWOOD FRAME...' },
+      { pct: 70, text: 'VERIFYING CLOUD SESSION...' },
       { pct: 100, text: 'ARENA READY!' }
     ];
     let pct = 0;
+    const sessionPromise = tryRestoreSavedSession();
+
     const interval = setInterval(() => {
       pct += 4;
       bar.style.width = `${Math.min(100, pct)}%`;
@@ -256,9 +683,17 @@
       if (step) status.textContent = step.text;
       if (pct >= 100) {
         clearInterval(interval);
-        setTimeout(() => showScreen('menu'), 260);
+        sessionPromise.then((restored) => {
+          setTimeout(() => {
+            if (restored) {
+              enterLobby();
+            } else {
+              showScreen('auth');
+            }
+          }, 220);
+        });
       }
-    }, 90);
+    }, 85);
   }
 
   function renderArmory() {
@@ -295,6 +730,9 @@
     });
   }
 
+  // ==========================================
+  // 4. CARROM PHYSICS & RULES ENGINE
+  // ==========================================
   function rackCoins() {
     const list = [];
     list.push({ id: 0, type: 'queen', x: CENTER, y: CENTER, vx: 0, vy: 0, r: COIN_RADIUS, mass: 1, pocketed: false });
@@ -384,7 +822,7 @@
     state.myRole = myRole || 1;
     state.turn = 1;
     state.phase = 'aim';
-    state.p1Name = p1Name || 'Player 1';
+    state.p1Name = p1Name || profile.displayName;
     state.p2Name = p2Name || (mode === 'bot' ? `Bot (${state.difficulty})` : 'Player 2');
     state.p1Striker = p1Striker || profile.equipped;
     state.p2Striker = p2Striker || 'neon';
@@ -928,6 +1366,8 @@
 
     profile.coins += coinsEarned;
     profile.xp += xpEarned;
+    profile.matches = (profile.matches || 0) + 1;
+    if (won) profile.wins = (profile.wins || 0) + 1;
     saveProfile();
 
     const winnerName = winnerRole === 1 ? state.p1Name : state.p2Name;
@@ -967,6 +1407,9 @@
     }
   }
 
+  // ==========================================
+  // 5. RAYCAST AIM & BOARD RENDERING
+  // ==========================================
   function traceAimRay(sx, sy, dirX, dirY) {
     let bestT = Infinity;
     let hitType = 'wall';
@@ -1381,7 +1824,11 @@
     requestAnimationFrame(gameLoop);
   }
 
-  // Lobby & Online Room Setup (PeerJS WebRTC)
+  // ==========================================
+  // 6. LOBBY & ONLINE ROOM LISTENERS
+  // ==========================================
+  document.getElementById('btn-refresh-lb').onclick = fetchLeaderboard;
+
   let selectedRuleset = 'classic';
   document.querySelectorAll('.mode-pill').forEach(btn => {
     btn.onclick = () => {
@@ -1392,14 +1839,12 @@
   });
 
   document.getElementById('btn-play-bot').onclick = () => {
-    const name = document.getElementById('player-name-input').value.trim() || 'Player 1';
     const diff = document.getElementById('bot-difficulty').value;
-    startMatch({ mode: 'bot', ruleset: selectedRuleset, difficulty: diff, p1Name: name });
+    startMatch({ mode: 'bot', ruleset: selectedRuleset, difficulty: diff, p1Name: profile.displayName });
   };
 
   document.getElementById('btn-play-local').onclick = () => {
-    const name = document.getElementById('player-name-input').value.trim() || 'Player 1';
-    startMatch({ mode: 'local', ruleset: selectedRuleset, p1Name: name, p2Name: 'Player 2' });
+    startMatch({ mode: 'local', ruleset: selectedRuleset, p1Name: profile.displayName, p2Name: 'Player 2' });
   };
 
   document.getElementById('btn-open-online').onclick = () => {
@@ -1511,8 +1956,6 @@
     showScreen('menu');
   };
 
-  updateWalletUI();
-  renderArmory();
   runLoader();
   requestAnimationFrame(gameLoop);
 })();
