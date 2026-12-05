@@ -261,8 +261,12 @@
   };
 
   // ==========================================
-  // 3. PROFILE & CLOUD DATABASE
+  // 3. PROFILE & PERSISTENT SESSION DATABASE
   // ==========================================
+  const SESSION_STORAGE_KEY = 'carrom_pro_session';
+  const GUEST_STORAGE_KEY = 'carrom_pro_guest';
+  const ACTIVE_MODE_KEY = 'carrom_pro_active_mode';
+
   let profile = {
     isGuest: true,
     uniqueId: generateUniquePlayerId(),
@@ -396,19 +400,30 @@
     renderProfileStats();
   }
 
+  function persistLocalSessionCache() {
+    try {
+      if (profile.isGuest) {
+        localStorage.setItem(ACTIVE_MODE_KEY, 'guest');
+        localStorage.setItem(GUEST_STORAGE_KEY, JSON.stringify(profile));
+      } else {
+        localStorage.setItem(ACTIVE_MODE_KEY, 'cloud');
+        localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify({
+          username: profile.displayName,
+          passwordHash: profile.passwordHash,
+          cachedProfile: profile
+        }));
+      }
+    } catch (_) {}
+  }
+
   async function saveProfile() {
     updateAccountUI();
+    persistLocalSessionCache();
 
     if (profile.isGuest) {
-      localStorage.setItem('carrom_pro_guest', JSON.stringify(profile));
       setDbStatus('👤 GUEST MODE', false);
       return;
     }
-
-    localStorage.setItem('carrom_pro_session', JSON.stringify({
-      username: profile.displayName,
-      passwordHash: profile.passwordHash
-    }));
 
     const key = getPlayerKey(profile.displayName);
     setDbStatus('⏳ SAVING...', true);
@@ -824,7 +839,7 @@
   }
 
   // ==========================================
-  // 5. INDEXED AUTHENTICATION
+  // 5. INDEXED AUTHENTICATION & AUTO-RESTORE
   // ==========================================
   let currentAuthTab = 'signin';
   const authErrorBox = document.getElementById('auth-error');
@@ -1010,10 +1025,6 @@
           equippedPuck: account.equippedPuck || 'classic_wood'
         };
 
-        localStorage.setItem('carrom_pro_session', JSON.stringify({
-          username: profile.displayName,
-          passwordHash: profile.passwordHash
-        }));
         await saveProfile();
         enterLobby();
       } catch (err) {
@@ -1025,22 +1036,31 @@
     }
   });
 
+  function restoreGuestFromStorage() {
+    try {
+      const savedGuest = JSON.parse(localStorage.getItem(GUEST_STORAGE_KEY) || 'null');
+      if (savedGuest && typeof savedGuest.coins === 'number') {
+        profile = {
+          uniqueId: savedGuest.uniqueId || generateUniquePlayerId(savedGuest.displayName),
+          pucksSunk: 0,
+          queensCovered: 0,
+          bestStreak: 0,
+          currentWinStreak: 0,
+          unlockedPucks: ['classic_wood'],
+          equippedPuck: 'classic_wood',
+          ...savedGuest,
+          isGuest: true
+        };
+        setDbStatus('👤 GUEST MODE', false);
+        return true;
+      }
+    } catch (_) {}
+    return false;
+  }
+
   document.getElementById('btn-guest-mode').onclick = () => {
     window.sfx.init();
-    const savedGuest = JSON.parse(localStorage.getItem('carrom_pro_guest') || 'null');
-    if (savedGuest && typeof savedGuest.coins === 'number') {
-      profile = {
-        uniqueId: savedGuest.uniqueId || generateUniquePlayerId(savedGuest.displayName),
-        pucksSunk: 0,
-        queensCovered: 0,
-        bestStreak: 0,
-        currentWinStreak: 0,
-        unlockedPucks: ['classic_wood'],
-        equippedPuck: 'classic_wood',
-        ...savedGuest,
-        isGuest: true
-      };
-    } else {
+    if (!restoreGuestFromStorage()) {
       const guestNum = Math.floor(100 + Math.random() * 899);
       const guestName = `Guest_${guestNum}`;
       profile = {
@@ -1063,14 +1083,17 @@
         unlockedPucks: ['classic_wood'],
         equippedPuck: 'classic_wood'
       };
-      localStorage.setItem('carrom_pro_guest', JSON.stringify(profile));
     }
+    persistLocalSessionCache();
     setDbStatus('👤 GUEST MODE', false);
     enterLobby();
   };
 
   function performLogout() {
-    localStorage.removeItem('carrom_pro_session');
+    try {
+      localStorage.removeItem(SESSION_STORAGE_KEY);
+      localStorage.removeItem(ACTIVE_MODE_KEY);
+    } catch (_) {}
     if (socialPollTimer) clearInterval(socialPollTimer);
     cleanupRoom(true);
     document.getElementById('settings-modal').classList.add('hidden');
@@ -1081,43 +1104,75 @@
     showFloatingToast('Signed out');
   }
 
+  function hydrateCloudProfile(data, fallbackName) {
+    profile = {
+      isGuest: false,
+      uniqueId: data.uniqueId || generateUniquePlayerId(data.displayName || fallbackName),
+      email: data.email || '',
+      displayName: data.displayName || fallbackName,
+      salt: data.salt || '',
+      passwordHash: data.passwordHash,
+      coins: typeof data.coins === 'number' ? data.coins : 500,
+      xp: data.xp || 0,
+      wins: data.wins || 0,
+      matches: data.matches || 0,
+      pucksSunk: data.pucksSunk || 0,
+      queensCovered: data.queensCovered || 0,
+      bestStreak: data.bestStreak || 0,
+      currentWinStreak: data.currentWinStreak || 0,
+      unlocked: Array.isArray(data.unlocked) ? data.unlocked : ['ivory'],
+      equipped: data.equipped || 'ivory',
+      unlockedPucks: Array.isArray(data.unlockedPucks) ? data.unlockedPucks : ['classic_wood'],
+      equippedPuck: data.equippedPuck || 'classic_wood'
+    };
+    persistLocalSessionCache();
+  }
+
   async function tryRestoreSavedSession() {
-    const saved = JSON.parse(localStorage.getItem('carrom_pro_session') || 'null');
-    if (!saved || !saved.username || !saved.passwordHash) return false;
+    let activeMode = '';
+    let saved = null;
     try {
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 3500);
-      const res = await fetch(`${FIREBASE_DB_URL}/players/${getPlayerKey(saved.username)}.json`, {
-        signal: controller.signal
-      });
-      clearTimeout(timeout);
-      if (!res.ok) return false;
-      const data = await res.json();
-      if (data && data.passwordHash === saved.passwordHash) {
-        profile = {
-          isGuest: false,
-          uniqueId: data.uniqueId || generateUniquePlayerId(data.displayName || saved.username),
-          email: data.email || '',
-          displayName: data.displayName || saved.username,
-          salt: data.salt || '',
-          passwordHash: data.passwordHash,
-          coins: typeof data.coins === 'number' ? data.coins : 500,
-          xp: data.xp || 0,
-          wins: data.wins || 0,
-          matches: data.matches || 0,
-          pucksSunk: data.pucksSunk || 0,
-          queensCovered: data.queensCovered || 0,
-          bestStreak: data.bestStreak || 0,
-          currentWinStreak: data.currentWinStreak || 0,
-          unlocked: Array.isArray(data.unlocked) ? data.unlocked : ['ivory'],
-          equipped: data.equipped || 'ivory',
-          unlockedPucks: Array.isArray(data.unlockedPucks) ? data.unlockedPucks : ['classic_wood'],
-          equippedPuck: data.equippedPuck || 'classic_wood'
-        };
-        setDbStatus('☁️ CLOUD SYNCED', true);
+      activeMode = localStorage.getItem(ACTIVE_MODE_KEY) || '';
+      saved = JSON.parse(localStorage.getItem(SESSION_STORAGE_KEY) || 'null');
+    } catch (_) {}
+
+    // 1. Restore Guest session immediately if user was playing as Guest
+    if (activeMode === 'guest' && restoreGuestFromStorage()) {
+      return true;
+    }
+
+    // 2. Restore Cloud Account session (with offline/timeout fallback to cached profile)
+    if (saved && saved.username && saved.passwordHash) {
+      try {
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 3200);
+        const res = await fetch(`${FIREBASE_DB_URL}/players/${getPlayerKey(saved.username)}.json`, {
+          signal: controller.signal
+        });
+        clearTimeout(timeout);
+        if (res.ok) {
+          const data = await res.json();
+          if (data && data.passwordHash === saved.passwordHash) {
+            hydrateCloudProfile(data, saved.username);
+            setDbStatus('☁️ CLOUD SYNCED', true);
+            return true;
+          }
+        }
+      } catch (_) {}
+
+      // Network slow or offline? Use cached cloud profile so refresh never logs you out
+      if (saved.cachedProfile && saved.cachedProfile.passwordHash === saved.passwordHash) {
+        hydrateCloudProfile(saved.cachedProfile, saved.username);
+        setDbStatus('⚠️ OFFLINE CACHE', false);
         return true;
       }
-    } catch (_) {}
+    }
+
+    // 3. Fallback to saved Guest profile if present
+    if (restoreGuestFromStorage()) {
+      return true;
+    }
+
     return false;
   }
 
@@ -1367,7 +1422,7 @@
         salt,
         passwordHash: passHash
       };
-      localStorage.removeItem('carrom_pro_guest');
+      localStorage.removeItem(GUEST_STORAGE_KEY);
       await saveProfile();
       openSettingsModal();
       refreshSocialHub();
@@ -1411,8 +1466,9 @@
         }
         await Promise.all(deletions).catch(() => {});
       }
-      localStorage.removeItem('carrom_pro_session');
-      localStorage.removeItem('carrom_pro_guest');
+      localStorage.removeItem(SESSION_STORAGE_KEY);
+      localStorage.removeItem(GUEST_STORAGE_KEY);
+      localStorage.removeItem(ACTIVE_MODE_KEY);
       if (socialPollTimer) clearInterval(socialPollTimer);
       cleanupRoom(true);
 
@@ -1990,7 +2046,7 @@
     const status = document.getElementById('loader-status');
     const steps = [
       { pct: 35, text: 'POLISHING ROSEWOOD FRAME...' },
-      { pct: 70, text: 'VERIFYING CLOUD SESSION...' },
+      { pct: 70, text: 'VERIFYING SAVED SESSION...' },
       { pct: 100, text: 'ARENA READY!' }
     ];
     let pct = 0;
@@ -2013,15 +2069,27 @@
         clearInterval(interval);
         sessionPromise
           .then((restored) => setTimeout(() => finishLoading(restored), 180))
-          .catch(() => finishLoading(false));
+          .catch(() => finishLoading(restoreGuestFromStorage()));
       }
     }, 65);
 
-    // Hard failsafe: guarantee loader exits even if network stalls
+    // Failsafe: still restore cached/guest session if network stalls
     setTimeout(() => {
       clearInterval(interval);
-      finishLoading(false);
-    }, 3000);
+      if (completed) return;
+      let fallbackOk = false;
+      try {
+        const saved = JSON.parse(localStorage.getItem(SESSION_STORAGE_KEY) || 'null');
+        if (saved && saved.cachedProfile && saved.cachedProfile.passwordHash === saved.passwordHash) {
+          hydrateCloudProfile(saved.cachedProfile, saved.username);
+          setDbStatus('⚠️ OFFLINE CACHE', false);
+          fallbackOk = true;
+        } else if (restoreGuestFromStorage()) {
+          fallbackOk = true;
+        }
+      } catch (_) {}
+      finishLoading(fallbackOk);
+    }, 3400);
   }
 
   // ==========================================
@@ -2179,7 +2247,6 @@
     }
   }
 
-  // Flip ONLY for Player 2 in Online Multiplayer; Pass & Play stays fixed
   function isBoardFlipped() {
     if (state.mode === 'online') return state.myRole === 2;
     return false;
@@ -3366,7 +3433,6 @@
     };
   });
 
-  // Quit Match Warning Confirmation Flow
   document.getElementById('btn-quit-match').onclick = () => {
     const titleEl = document.getElementById('quit-modal-title');
     const msgEl = document.getElementById('quit-modal-msg');
