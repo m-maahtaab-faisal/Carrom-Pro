@@ -81,6 +81,24 @@ class CarromAudio {
     });
   }
 
+  playInviteChime() {
+    if (!this.enabled) return;
+    this.init();
+    const now = this.ctx.currentTime;
+    [587.33, 880].forEach((freq, idx) => {
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now + idx * 0.11);
+      gain.gain.setValueAtTime(0.24, now + idx * 0.11);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.11 + 0.28);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(now + idx * 0.11);
+      osc.stop(now + idx * 0.11 + 0.3);
+    });
+  }
+
   playFoul() {
     if (!this.enabled) return;
     this.init();

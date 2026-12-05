@@ -1,5 +1,4 @@
 (() => {
-  // Firebase Realtime Database Endpoint
   const FIREBASE_DB_URL = 'https://carrom-pro-1a302-default-rtdb.firebaseio.com';
 
   const BOARD_SIZE = 760;
@@ -34,7 +33,7 @@
   ];
 
   // ==========================================
-  // 0. IN-GAME MODAL & TOAST SYSTEM (NO BROWSER ALERTS)
+  // 0. IN-GAME MODAL, INVITE & TOAST SYSTEM
   // ==========================================
   let floatingToastTimer = null;
 
@@ -52,6 +51,18 @@
     el.classList.remove('hidden');
     if (floatingToastTimer) clearTimeout(floatingToastTimer);
     floatingToastTimer = setTimeout(() => el.classList.add('hidden'), 2400);
+  }
+
+  function showInviteModal({ title, message, showDecisionButtons }) {
+    document.getElementById('invite-modal-title').textContent = title;
+    document.getElementById('invite-modal-msg').textContent = message;
+    document.getElementById('invite-action-btns').classList.toggle('hidden', !showDecisionButtons);
+    document.getElementById('invite-wait-btns').classList.toggle('hidden', showDecisionButtons);
+    document.getElementById('invite-modal').classList.remove('hidden');
+  }
+
+  function hideInviteModal() {
+    document.getElementById('invite-modal').classList.add('hidden');
   }
 
   document.getElementById('btn-close-in-game-modal').onclick = () => {
@@ -114,7 +125,6 @@
   }
 
   function evaluatePasswordStrength(pw) {
-    let score = 0;
     const checks = {
       length: pw.length >= 8,
       upper: /[A-Z]/.test(pw),
@@ -122,13 +132,8 @@
       number: /[0-9]/.test(pw),
       symbol: /[^A-Za-z0-9]/.test(pw)
     };
-    if (checks.length) score++;
-    if (checks.upper) score++;
-    if (checks.lower) score++;
-    if (checks.number) score++;
-    if (checks.symbol) score++;
-    const valid = checks.length && checks.upper && checks.lower && checks.number && checks.symbol;
-    return { score, valid, checks };
+    const score = Object.values(checks).filter(Boolean).length;
+    return { score, valid: score === 5, checks };
   }
 
   function setDbStatus(text, isOnline) {
@@ -231,7 +236,6 @@
     showScreen('menu');
   }
 
-  // Auth Form Interactions
   let currentAuthTab = 'signin';
   const authErrorBox = document.getElementById('auth-error');
   const passInput = document.getElementById('auth-password');
@@ -256,8 +260,7 @@
     const { score, valid } = evaluatePasswordStrength(passInput.value);
     const fill = document.getElementById('pass-meter-fill');
     const txt = document.getElementById('pass-strength-text');
-    const pct = (score / 5) * 100;
-    fill.style.width = `${pct}%`;
+    fill.style.width = `${(score / 5) * 100}%`;
 
     if (score <= 2) {
       fill.style.background = '#f43f5e';
@@ -304,19 +307,10 @@
       const rawUser = document.getElementById('auth-username').value.trim();
       const confirmPass = document.getElementById('auth-confirm').value;
 
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-        return showAuthError('Enter a valid email address.');
-      }
-      if (!/^[a-zA-Z0-9_-]{3,16}$/.test(rawUser)) {
-        return showAuthError('Player Tag must be 3–16 characters (letters, numbers, _ or -).');
-      }
-      const strength = evaluatePasswordStrength(rawPass);
-      if (!strength.valid) {
-        return showAuthError('Password must be 8+ chars with uppercase, lowercase, number, and symbol.');
-      }
-      if (rawPass !== confirmPass) {
-        return showAuthError('Passwords do not match.');
-      }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return showAuthError('Enter a valid email address.');
+      if (!/^[a-zA-Z0-9_-]{3,16}$/.test(rawUser)) return showAuthError('Player Tag must be 3–16 characters.');
+      if (!evaluatePasswordStrength(rawPass).valid) return showAuthError('Use 8+ chars with upper, lower, number & symbol.');
+      if (rawPass !== confirmPass) return showAuthError('Passwords do not match.');
 
       submitBtn.disabled = true;
       submitBtn.textContent = 'CREATING ACCOUNT...';
@@ -324,17 +318,14 @@
       try {
         const key = getPlayerKey(rawUser);
         const allRes = await fetch(`${FIREBASE_DB_URL}/players.json`);
-        if (!allRes.ok) throw new Error('Database unreachable. Check Firebase Rules.');
+        if (!allRes.ok) throw new Error('Database unreachable.');
         const allPlayers = (await allRes.json()) || {};
 
         if (allPlayers[key] && allPlayers[key].passwordHash) {
-          return showAuthError('That Player Tag is already registered. Choose another tag or Sign In.');
+          return showAuthError('That Player Tag is already registered.');
         }
-        const emailExists = Object.values(allPlayers).some(
-          p => p && p.email && p.email.toLowerCase() === email
-        );
-        if (emailExists) {
-          return showAuthError('An account with this Email already exists. Switch to SIGN IN.');
+        if (Object.values(allPlayers).some(p => p && p.email && p.email.toLowerCase() === email)) {
+          return showAuthError('Email already registered. Switch to SIGN IN.');
         }
 
         const salt = generateSaltHex();
@@ -357,26 +348,20 @@
         await saveProfile();
         enterLobby();
       } catch (err) {
-        showAuthError(err.message || 'Registration failed. Check internet connection.');
+        showAuthError(err.message || 'Registration failed.');
       } finally {
         submitBtn.disabled = false;
         submitBtn.textContent = prevLabel;
       }
     } else {
       const loginId = document.getElementById('auth-login-id').value.trim();
-      if (!loginId) {
-        return showAuthError('Enter your Email or Player Tag.');
-      }
-      if (!rawPass) {
-        return showAuthError('Enter your password.');
-      }
+      if (!loginId || !rawPass) return showAuthError('Enter your credentials.');
 
       submitBtn.disabled = true;
       submitBtn.textContent = 'AUTHENTICATING...';
 
       try {
         let account = null;
-
         if (loginId.includes('@')) {
           const allRes = await fetch(`${FIREBASE_DB_URL}/players.json`);
           if (!allRes.ok) throw new Error('Database unreachable.');
@@ -385,19 +370,18 @@
             p => p && p.email && p.email.toLowerCase() === loginId.toLowerCase()
           );
         } else {
-          const key = getPlayerKey(loginId);
-          const res = await fetch(`${FIREBASE_DB_URL}/players/${key}.json`);
+          const res = await fetch(`${FIREBASE_DB_URL}/players/${getPlayerKey(loginId)}.json`);
           if (!res.ok) throw new Error('Database unreachable.');
           account = await res.json();
         }
 
         if (!account || !account.passwordHash || !account.salt) {
-          return showAuthError('Account not found. Check your Email/Player Tag or Create an Account.');
+          return showAuthError('Account not found.');
         }
 
         const computedHash = await derivePasswordHash(rawPass, account.salt);
         if (computedHash !== account.passwordHash) {
-          return showAuthError('Invalid password. Please try again.');
+          return showAuthError('Invalid password.');
         }
 
         profile = {
@@ -421,7 +405,7 @@
         setDbStatus('☁️ CLOUD LOADED', true);
         enterLobby();
       } catch (err) {
-        showAuthError(err.message || 'Sign in failed. Check internet connection.');
+        showAuthError(err.message || 'Sign in failed.');
       } finally {
         submitBtn.disabled = false;
         submitBtn.textContent = prevLabel;
@@ -466,10 +450,8 @@
   async function tryRestoreSavedSession() {
     const saved = JSON.parse(localStorage.getItem('carrom_pro_session') || 'null');
     if (!saved || !saved.username || !saved.passwordHash) return false;
-
     try {
-      const key = getPlayerKey(saved.username);
-      const res = await fetch(`${FIREBASE_DB_URL}/players/${key}.json`);
+      const res = await fetch(`${FIREBASE_DB_URL}/players/${getPlayerKey(saved.username)}.json`);
       if (!res.ok) return false;
       const data = await res.json();
       if (data && data.passwordHash === saved.passwordHash) {
@@ -494,11 +476,19 @@
   }
 
   // ==========================================
-  // 2. FIREBASE REALTIME ROOM MULTIPLAYER ENGINE
+  // 2. REALTIME SSE STREAMING + ORDERED EVENTS MULTIPLAYER
   // ==========================================
   let activeRoomCode = null;
-  let roomPollTimer = null;
-  let lastProcessedEventId = 0;
+  let isRoomHost = false;
+  let roomEventSource = null;
+  let backupPollTimer = null;
+  let localSeqCounter = 0;
+  let lastAppliedSeq = 0;
+  let lastAimPushMs = 0;
+  let lastAimTimestamp = 0;
+  let pendingRoomSnapshot = null;
+  let invitePromptShownForGuest = '';
+  let turnFailsafeTimer = null;
 
   function generateRoomCode() {
     const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -507,25 +497,53 @@
     return code;
   }
 
-  function cleanupRoom() {
-    if (roomPollTimer) {
-      clearInterval(roomPollTimer);
-      roomPollTimer = null;
+  function cleanupRoom(deleteRemote = true) {
+    if (roomEventSource) {
+      roomEventSource.close();
+      roomEventSource = null;
     }
-    if (activeRoomCode) {
+    if (backupPollTimer) {
+      clearInterval(backupPollTimer);
+      backupPollTimer = null;
+    }
+    if (turnFailsafeTimer) {
+      clearTimeout(turnFailsafeTimer);
+      turnFailsafeTimer = null;
+    }
+    hideInviteModal();
+    document.getElementById('room-status-box').classList.add('hidden');
+    if (activeRoomCode && deleteRemote) {
       const codeToRemove = activeRoomCode;
-      activeRoomCode = null;
       fetch(`${FIREBASE_DB_URL}/rooms/${codeToRemove}.json`, { method: 'DELETE' }).catch(() => {});
     }
-    lastProcessedEventId = 0;
+    activeRoomCode = null;
+    isRoomHost = false;
+    localSeqCounter = 0;
+    lastAppliedSeq = 0;
+    lastAimTimestamp = 0;
+    pendingRoomSnapshot = null;
+    invitePromptShownForGuest = '';
   }
 
-  async function sendNet(payload) {
+  function sendAimLive(x, drag) {
+    if (!activeRoomCode || state.mode !== 'online') return;
+    const now = performance.now();
+    if (drag !== null && now - lastAimPushMs < 75) return;
+    lastAimPushMs = now;
+    fetch(`${FIREBASE_DB_URL}/rooms/${activeRoomCode}/aim.json`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ senderRole: state.myRole, x, drag, ts: Date.now() })
+    }).catch(() => {});
+  }
+
+  async function sendOrderedEvent(payload) {
     if (!activeRoomCode) return;
-    const eventId = Date.now() + Math.floor(Math.random() * 1000);
-    const packet = { ...payload, senderRole: state.myRole, eventId };
+    localSeqCounter++;
+    const seq = localSeqCounter;
+    const packet = { ...payload, senderRole: state.myRole, seq, ts: Date.now() };
     try {
-      await fetch(`${FIREBASE_DB_URL}/rooms/${activeRoomCode}/lastEvent.json`, {
+      await fetch(`${FIREBASE_DB_URL}/rooms/${activeRoomCode}/events/${seq}.json`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(packet)
@@ -533,86 +551,224 @@
     } catch (_) {}
   }
 
-  function startRoomPolling(code, isHost, rulesetForHost) {
-    if (roomPollTimer) clearInterval(roomPollTimer);
-    activeRoomCode = code;
-    lastProcessedEventId = 0;
+  function handleRoomSnapshot(room) {
+    if (!activeRoomCode) return;
 
-    roomPollTimer = setInterval(async () => {
+    // Room was deleted / declined / opponent exited
+    if (!room) {
+      const wasInGame = screens.game.classList.contains('active');
+      const wasWaitingInvite = !document.getElementById('invite-modal').classList.contains('hidden');
+      cleanupRoom(false);
+      if (wasInGame) {
+        showScreen('menu');
+        showGameAlert('MATCH ENDED', 'The room was closed or your opponent left.', '🚪');
+      } else if (wasWaitingInvite) {
+        showGameAlert('INVITATION DECLINED', 'The room host declined or closed the match request.', '❌');
+      }
+      return;
+    }
+
+    pendingRoomSnapshot = room;
+
+    // 1. Host receives join request -> Show Accept / Decline modal (Never auto-start!)
+    if (isRoomHost && room.status === 'requested' && !screens.game.classList.contains('active')) {
+      const guestTag = room.p2Name || 'A Player';
+      if (invitePromptShownForGuest !== guestTag) {
+        invitePromptShownForGuest = guestTag;
+        window.sfx.playInviteChime();
+        showInviteModal({
+          title: 'CHALLENGE INVITATION!',
+          message: `${guestTag} wants to join Room ${activeRoomCode} (${(room.ruleset || 'classic').toUpperCase()}). Do you want to play?`,
+          showDecisionButtons: true
+        });
+      }
+      return;
+    }
+
+    // 2. Host rejected the request -> Guest gets notified cleanly
+    if (!isRoomHost && room.status === 'rejected') {
+      cleanupRoom(false);
+      showGameAlert('REQUEST REJECTED', 'The host declined your match invitation.', '🚫');
+      return;
+    }
+
+    // 3. Host accepted -> Both players enter match simultaneously
+    if (room.status === 'playing' && !screens.game.classList.contains('active')) {
+      hideInviteModal();
+      startMatch({
+        mode: 'online',
+        ruleset: room.ruleset || 'classic',
+        myRole: isRoomHost ? 1 : 2,
+        p1Name: room.p1Name,
+        p2Name: room.p2Name,
+        p1Striker: room.p1Striker,
+        p2Striker: room.p2Striker
+      });
+    }
+
+    // 4. Live Aim Sync (separate path so it never collides with shot/turn events)
+    if (room.aim && room.aim.senderRole !== state.myRole && room.aim.ts > lastAimTimestamp) {
+      lastAimTimestamp = room.aim.ts;
+      if (state.phase === 'aim' && state.turn !== state.myRole && state.striker) {
+        state.striker.x = room.aim.x;
+        state.remoteAim = room.aim.drag;
+      }
+    }
+
+    // 5. Ordered Game Events (shots, turn syncs, emotes, rematches) processed in exact order
+    if (room.events) {
+      const seqKeys = Object.keys(room.events)
+        .map(Number)
+        .filter(n => !Number.isNaN(n) && n > lastAppliedSeq)
+        .sort((a, b) => a - b);
+
+      for (const seq of seqKeys) {
+        const ev = room.events[seq];
+        if (!ev) continue;
+        lastAppliedSeq = Math.max(lastAppliedSeq, seq);
+        if (ev.seq && ev.seq > localSeqCounter) localSeqCounter = ev.seq;
+
+        if (ev.senderRole === state.myRole) continue;
+
+        if (ev.type === 'take_shot') {
+          if (turnFailsafeTimer) { clearTimeout(turnFailsafeTimer); turnFailsafeTimer = null; }
+          launchStriker(ev.x, ev.y, ev.vx, ev.vy);
+        } else if (ev.type === 'sync_state') {
+          if (turnFailsafeTimer) { clearTimeout(turnFailsafeTimer); turnFailsafeTimer = null; }
+          state.turn = ev.turn;
+          state.queenState = ev.queenState;
+          state.phase = 'aim';
+          state.remoteAim = null;
+          state.interactionMode = null;
+
+          ev.coins.forEach(sc => {
+            const local = state.coins.find(c => c.id === sc.id);
+            if (local) {
+              local.x = sc.x;
+              local.y = sc.y;
+              local.pocketed = sc.pocketed;
+              local.vx = 0;
+              local.vy = 0;
+            }
+          });
+          resetStrikerForTurn();
+          updateHUD();
+          const activeName = state.turn === 1 ? state.p1Name : state.p2Name;
+          showToast(state.turn === state.myRole ? 'YOUR TURN — DRAG STRIKER!' : `${activeName.toUpperCase()}'S TURN`);
+        } else if (ev.type === 'emote') {
+          showEmoteBubble(ev.emote);
+        } else if (ev.type === 'rematch') {
+          document.getElementById('gameover-modal').classList.add('hidden');
+          startMatch({
+            mode: 'online',
+            ruleset: state.ruleset,
+            myRole: state.myRole,
+            p1Name: state.p1Name,
+            p2Name: state.p2Name,
+            p1Striker: state.p1Striker,
+            p2Striker: state.p2Striker
+          });
+        }
+      }
+    }
+  }
+
+  function connectRoomStream(code, hostFlag) {
+    if (roomEventSource) roomEventSource.close();
+    if (backupPollTimer) clearInterval(backupPollTimer);
+
+    activeRoomCode = code;
+    isRoomHost = hostFlag;
+    localSeqCounter = 0;
+    lastAppliedSeq = 0;
+    lastAimTimestamp = 0;
+    invitePromptShownForGuest = '';
+
+    // Instant Firebase REST Server-Sent Events Stream (zero polling lag)
+    try {
+      roomEventSource = new EventSource(`${FIREBASE_DB_URL}/rooms/${code}.json`);
+      roomEventSource.addEventListener('put', (e) => {
+        try {
+          const payload = JSON.parse(e.data);
+          if (payload.path === '/') {
+            handleRoomSnapshot(payload.data);
+          } else {
+            fetch(`${FIREBASE_DB_URL}/rooms/${code}.json`)
+              .then(r => r.ok ? r.json() : null)
+              .then(full => { if (activeRoomCode === code) handleRoomSnapshot(full); })
+              .catch(() => {});
+          }
+        } catch (_) {}
+      });
+      roomEventSource.addEventListener('patch', () => {
+        fetch(`${FIREBASE_DB_URL}/rooms/${code}.json`)
+          .then(r => r.ok ? r.json() : null)
+          .then(full => { if (activeRoomCode === code) handleRoomSnapshot(full); })
+          .catch(() => {});
+      });
+    } catch (_) {}
+
+    // Lightweight 1.2s fallback sync in case a mobile carrier pauses SSE
+    backupPollTimer = setInterval(async () => {
       if (!activeRoomCode) return;
       try {
         const res = await fetch(`${FIREBASE_DB_URL}/rooms/${activeRoomCode}.json`);
-        if (!res.ok) return;
-        const room = await res.json();
-
-        if (!room) {
-          if (screens.game.classList.contains('active')) {
-            cleanupRoom();
-            showScreen('menu');
-            showGameAlert('OPPONENT LEFT', 'Your opponent disconnected from the room.', '🚪');
-          }
-          return;
-        }
-
-        if (isHost && room.status === 'ready' && !screens.game.classList.contains('active')) {
-          await fetch(`${FIREBASE_DB_URL}/rooms/${activeRoomCode}/status.json`, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify('playing')
-          });
-          startMatch({
-            mode: 'online',
-            ruleset: room.ruleset || rulesetForHost,
-            myRole: 1,
-            p1Name: room.p1Name,
-            p2Name: room.p2Name,
-            p1Striker: room.p1Striker,
-            p2Striker: room.p2Striker
-          });
-          return;
-        }
-
-        const ev = room.lastEvent;
-        if (ev && ev.eventId && ev.eventId !== lastProcessedEventId && ev.senderRole !== state.myRole) {
-          lastProcessedEventId = ev.eventId;
-
-          if (ev.type === 'aim_update') {
-            if (state.striker) state.striker.x = ev.x;
-            state.remoteAim = ev.drag;
-          } else if (ev.type === 'take_shot') {
-            launchStriker(ev.x, ev.y, ev.vx, ev.vy);
-          } else if (ev.type === 'sync_state') {
-            state.turn = ev.turn;
-            state.queenState = ev.queenState;
-            ev.coins.forEach(sc => {
-              const local = state.coins.find(c => c.id === sc.id);
-              if (local) {
-                local.x = sc.x;
-                local.y = sc.y;
-                local.pocketed = sc.pocketed;
-                local.vx = 0;
-                local.vy = 0;
-              }
-            });
-            resetStrikerForTurn();
-            updateHUD();
-          } else if (ev.type === 'emote') {
-            showEmoteBubble(ev.emote);
-          } else if (ev.type === 'rematch') {
-            startMatch({
-              mode: 'online',
-              ruleset: state.ruleset,
-              myRole: state.myRole,
-              p1Name: state.p1Name,
-              p2Name: state.p2Name,
-              p1Striker: state.p1Striker,
-              p2Striker: state.p2Striker
-            });
-          }
-        }
+        if (res.ok) handleRoomSnapshot(await res.json());
       } catch (_) {}
-    }, 350);
+    }, 1200);
   }
+
+  // Invite Modal Buttons (Accept / Reject / Cancel)
+  document.getElementById('btn-accept-invite').onclick = async () => {
+    if (!activeRoomCode || !pendingRoomSnapshot) return;
+    hideInviteModal();
+    const updatedRoom = {
+      ...pendingRoomSnapshot,
+      status: 'playing',
+      events: null,
+      aim: null
+    };
+    await fetch(`${FIREBASE_DB_URL}/rooms/${activeRoomCode}.json`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(updatedRoom)
+    });
+    startMatch({
+      mode: 'online',
+      ruleset: updatedRoom.ruleset || 'classic',
+      myRole: 1,
+      p1Name: updatedRoom.p1Name,
+      p2Name: updatedRoom.p2Name,
+      p1Striker: updatedRoom.p1Striker,
+      p2Striker: updatedRoom.p2Striker
+    });
+  };
+
+  document.getElementById('btn-decline-invite').onclick = async () => {
+    if (!activeRoomCode) return;
+    hideInviteModal();
+    invitePromptShownForGuest = '';
+    await fetch(`${FIREBASE_DB_URL}/rooms/${activeRoomCode}.json`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status: 'rejected' })
+    }).catch(() => {});
+    // Reset room back to waiting after 1.5s so host can accept someone else
+    setTimeout(async () => {
+      if (!activeRoomCode || !isRoomHost) return;
+      await fetch(`${FIREBASE_DB_URL}/rooms/${activeRoomCode}.json`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: 'waiting', p2Name: null, p2Striker: null })
+      }).catch(() => {});
+    }, 1500);
+    showFloatingToast('Invitation rejected');
+  };
+
+  document.getElementById('btn-cancel-invite').onclick = () => {
+    cleanupRoom(false);
+    showFloatingToast('Match request cancelled');
+  };
 
   // ==========================================
   // 3. CANVAS & RESPONSIVE SIZING
@@ -656,6 +812,7 @@
     dragCurrent: null,
     remoteAim: null,
     particles: [],
+    pocketAnims: [],
     floatingTexts: [],
     shakeTime: 0,
     hitStopFrames: 0,
@@ -674,9 +831,7 @@
   function showScreen(name) {
     Object.values(screens).forEach(s => s.classList.remove('active'));
     screens[name].classList.add('active');
-    if (name === 'game') {
-      requestAnimationFrame(fitCanvasToStage);
-    }
+    if (name === 'game') requestAnimationFrame(fitCanvasToStage);
   }
 
   function showToast(msg) {
@@ -710,11 +865,8 @@
         clearInterval(interval);
         sessionPromise.then((restored) => {
           setTimeout(() => {
-            if (restored) {
-              enterLobby();
-            } else {
-              showScreen('auth');
-            }
+            if (restored) enterLobby();
+            else showScreen('auth');
           }, 220);
         });
       }
@@ -797,8 +949,8 @@
 
     let whites = list.filter(c => c.type === 'white');
     let blacks = list.filter(c => c.type === 'black');
-    while (whites.length > 9) { whites.pop().type = 'black'; }
-    while (blacks.length > 9) { blacks.pop().type = 'white'; }
+    while (whites.length > 9) whites.pop().type = 'black';
+    while (blacks.length > 9) blacks.pop().type = 'white';
 
     return list;
   }
@@ -847,6 +999,7 @@
   function startMatch({ mode, ruleset, difficulty, myRole, p1Name, p2Name, p1Striker, p2Striker }) {
     window.sfx.init();
     if (state.blitzTimerId) clearInterval(state.blitzTimerId);
+    if (turnFailsafeTimer) clearTimeout(turnFailsafeTimer);
 
     state.mode = mode;
     state.ruleset = ruleset || 'classic';
@@ -863,6 +1016,7 @@
     state.streak = 1;
     state.blitzTime = 60;
     state.particles = [];
+    state.pocketAnims = [];
     state.floatingTexts = [];
     state.remoteAim = null;
     state.interactionMode = null;
@@ -892,7 +1046,11 @@
     resetStrikerForTurn();
     updateHUD();
     showScreen('game');
-    showToast(`${state.p1Name.toUpperCase()}'S BREAK!`);
+    if (state.mode === 'online') {
+      showToast(state.myRole === 1 ? 'YOUR BREAK — SLIDE & DRAG!' : `WAITING FOR ${state.p1Name.toUpperCase()}'S BREAK`);
+    } else {
+      showToast(`${state.p1Name.toUpperCase()}'S BREAK!`);
+    }
   }
 
   function isBoardFlipped() {
@@ -925,9 +1083,7 @@
     if (isBoardFlipped()) pct = 1 - pct;
     state.striker.x = BASELINE_X_MIN + pct * (BASELINE_X_MAX - BASELINE_X_MIN);
     resolveStrikerOverlap();
-    if (state.mode === 'online') {
-      sendNet({ type: 'aim_update', x: state.striker.x, drag: null });
-    }
+    sendAimLive(state.striker.x, null);
   });
 
   canvas.addEventListener('pointerdown', (e) => {
@@ -951,9 +1107,7 @@
       resolveStrikerOverlap();
       syncSliderToStriker();
       canvas.setPointerCapture(e.pointerId);
-      if (state.mode === 'online') {
-        sendNet({ type: 'aim_update', x: state.striker.x, drag: null });
-      }
+      sendAimLive(state.striker.x, null);
     }
   });
 
@@ -966,14 +1120,10 @@
       state.striker.x = Math.max(BASELINE_X_MIN, Math.min(BASELINE_X_MAX, pt.x));
       resolveStrikerOverlap();
       syncSliderToStriker();
-      if (state.mode === 'online') {
-        sendNet({ type: 'aim_update', x: state.striker.x, drag: null });
-      }
+      sendAimLive(state.striker.x, null);
     } else if (state.interactionMode === 'aim') {
       state.dragCurrent = pt;
-      if (state.mode === 'online') {
-        sendNet({ type: 'aim_update', x: state.striker.x, drag: state.dragCurrent });
-      }
+      sendAimLive(state.striker.x, state.dragCurrent);
     }
   });
 
@@ -994,7 +1144,7 @@
         const vy = Math.sin(angle) * speed;
 
         if (state.mode === 'online') {
-          sendNet({ type: 'take_shot', x: state.striker.x, y: state.striker.y, vx, vy });
+          sendOrderedEvent({ type: 'take_shot', x: state.striker.x, y: state.striker.y, vx, vy });
         }
         launchStriker(state.striker.x, state.striker.y, vx, vy);
       }
@@ -1026,6 +1176,31 @@
     }
   }
 
+  // Vortex Suction Pocket Drop Animation
+  function spawnPocketAnimation(body, pocket) {
+    const startAngle = Math.atan2(body.y - pocket.y, body.x - pocket.x);
+    const startDist = Math.hypot(body.x - pocket.x, body.y - pocket.y);
+    const ringColor = body === state.striker
+      ? '#fb7185'
+      : body.type === 'queen'
+      ? '#f43f5e'
+      : body.type === 'white'
+      ? '#fde047'
+      : '#22d3ee';
+
+    state.pocketAnims.push({
+      pocketX: pocket.x,
+      pocketY: pocket.y,
+      angle: startAngle,
+      dist: startDist,
+      r: body.r,
+      type: body === state.striker ? 'striker' : body.type,
+      skin: body.skin || null,
+      ringColor,
+      progress: 0
+    });
+  }
+
   function spawnFloatingText(x, y, text, color = '#fbbf24') {
     state.floatingTexts.push({ x, y, text, color, life: 1 });
   }
@@ -1050,7 +1225,7 @@
         b.vx *= friction;
         b.vy *= friction;
 
-        if (Math.hypot(b.vx, b.vy) < 0.04) {
+        if (Math.hypot(b.vx, b.vy) < 0.045) {
           b.vx = 0;
           b.vy = 0;
         }
@@ -1131,13 +1306,14 @@
       }
     }
 
-    const anyMoving = bodies.some(b => !b.pocketed && (Math.abs(b.vx) > 0.04 || Math.abs(b.vy) > 0.04));
+    const anyMoving = bodies.some(b => !b.pocketed && (Math.abs(b.vx) > 0.045 || Math.abs(b.vy) > 0.045));
     if (!anyMoving && state.phase === 'moving') {
       evaluateTurnEnd();
     }
   }
 
   function handlePocketCapture(body, pocket) {
+    spawnPocketAnimation(body, pocket);
     body.pocketed = true;
     body.vx = 0;
     body.vy = 0;
@@ -1153,7 +1329,7 @@
     const ownColor = state.turn === 1 ? 'white' : 'black';
     if (body.type === 'queen') {
       state.shotPocketedQueen = true;
-      state.hitStopFrames = 5;
+      state.hitStopFrames = 4;
       window.sfx.playPocket(true);
       spawnParticles(pocket.x, pocket.y, '#f43f5e', 28);
       spawnFloatingText(pocket.x, pocket.y, 'QUEEN +3!', '#f43f5e');
@@ -1191,6 +1367,22 @@
   }
 
   function evaluateTurnEnd() {
+    // In online mode, the shooter computes the authoritative board state and broadcasts it
+    if (state.mode === 'online' && state.turn !== state.myRole) {
+      state.phase = 'waiting_sync';
+      if (turnFailsafeTimer) clearTimeout(turnFailsafeTimer);
+      turnFailsafeTimer = setTimeout(() => {
+        if (state.phase === 'waiting_sync') {
+          state.turn = state.myRole;
+          state.phase = 'aim';
+          resetStrikerForTurn();
+          updateHUD();
+          showToast('YOUR TURN (RECOVERED)');
+        }
+      }, 3200);
+      return;
+    }
+
     const ownColor = state.turn === 1 ? 'white' : 'black';
     const pendingKey = `pending_p${state.turn}`;
     const coveredKey = `covered_p${state.turn}`;
@@ -1246,9 +1438,25 @@
     const queenResolved = state.queenState === 'covered_p1' || state.queenState === 'covered_p2';
 
     if (whiteLeft === 0 && queenResolved) {
+      if (state.mode === 'online') {
+        sendOrderedEvent({
+          type: 'sync_state',
+          turn: 1,
+          queenState: state.queenState,
+          coins: state.coins.map(c => ({ id: c.id, x: c.x, y: c.y, pocketed: c.pocketed }))
+        });
+      }
       return finishMatch(1, 'All White Coins Cleared + Queen Covered!');
     }
     if (blackLeft === 0 && queenResolved) {
+      if (state.mode === 'online') {
+        sendOrderedEvent({
+          type: 'sync_state',
+          turn: 2,
+          queenState: state.queenState,
+          coins: state.coins.map(c => ({ id: c.id, x: c.x, y: c.y, pocketed: c.pocketed }))
+        });
+      }
       return finishMatch(2, 'All Black Coins Cleared + Queen Covered!');
     }
 
@@ -1259,8 +1467,8 @@
     resetStrikerForTurn();
     updateHUD();
 
-    if (state.mode === 'online' && state.myRole === 1) {
-      sendNet({
+    if (state.mode === 'online') {
+      sendOrderedEvent({
         type: 'sync_state',
         turn: state.turn,
         queenState: state.queenState,
@@ -1275,7 +1483,7 @@
     } else {
       state.phase = 'aim';
       const activeName = state.turn === 1 ? state.p1Name : state.p2Name;
-      showToast(`${activeName.toUpperCase()}'S TURN`);
+      showToast(state.mode === 'online' && state.turn === state.myRole ? 'YOUR TURN — DRAG STRIKER!' : `${activeName.toUpperCase()}'S TURN`);
     }
   }
 
@@ -1440,31 +1648,30 @@
   }
 
   // ==========================================
-  // 5. RAYCAST AIM & BOARD RENDERING
+  // 5. COMPACT AUTHENTIC AIM & POCKET VORTEX ANIMATION
   // ==========================================
-  function traceAimRay(sx, sy, dirX, dirY) {
-    let bestT = Infinity;
-    let hitType = 'wall';
+  function traceShortSight(sx, sy, dirX, dirY, maxSightLen) {
+    let bestT = maxSightLen;
+    let hitType = 'none';
     let hitCoin = null;
-    let wallNormal = { x: 0, y: 0 };
 
     const minBound = PLAY_MIN + STRIKER_RADIUS;
     const maxBound = PLAY_MAX - STRIKER_RADIUS;
 
     if (dirX > 0.0001) {
       const t = (maxBound - sx) / dirX;
-      if (t > 0 && t < bestT) { bestT = t; hitType = 'wall'; wallNormal = { x: -1, y: 0 }; }
+      if (t > 0 && t < bestT) { bestT = t; hitType = 'wall'; }
     } else if (dirX < -0.0001) {
       const t = (minBound - sx) / dirX;
-      if (t > 0 && t < bestT) { bestT = t; hitType = 'wall'; wallNormal = { x: 1, y: 0 }; }
+      if (t > 0 && t < bestT) { bestT = t; hitType = 'wall'; }
     }
 
     if (dirY > 0.0001) {
       const t = (maxBound - sy) / dirY;
-      if (t > 0 && t < bestT) { bestT = t; hitType = 'wall'; wallNormal = { x: 0, y: -1 }; }
+      if (t > 0 && t < bestT) { bestT = t; hitType = 'wall'; }
     } else if (dirY < -0.0001) {
       const t = (minBound - sy) / dirY;
-      if (t > 0 && t < bestT) { bestT = t; hitType = 'wall'; wallNormal = { x: 0, y: 1 }; }
+      if (t > 0 && t < bestT) { bestT = t; hitType = 'wall'; }
     }
 
     for (const c of state.coins) {
@@ -1486,15 +1693,15 @@
     }
 
     return {
-      hitX: sx + dirX * bestT,
-      hitY: sy + dirY * bestT,
+      endX: sx + dirX * bestT,
+      endY: sy + dirY * bestT,
+      dist: bestT,
       hitType,
-      hitCoin,
-      wallNormal
+      hitCoin
     };
   }
 
-  function drawAnimatedAimSystem(striker, dragPt, nowMs) {
+  function drawAuthenticCompactAim(striker, dragPt, nowMs) {
     const dx = striker.x - dragPt.x;
     const dy = striker.y - dragPt.y;
     const pull = Math.min(MAX_PULL, Math.hypot(dx, dy));
@@ -1505,149 +1712,170 @@
     const dirY = Math.sin(angle);
     const powerRatio = pull / MAX_PULL;
 
-    const beamColor = powerRatio < 0.45 ? '#22d3ee' : powerRatio < 0.8 ? '#f5b942' : '#fb7185';
-    const glowColor = powerRatio < 0.45 ? 'rgba(34,211,238,0.45)' : powerRatio < 0.8 ? 'rgba(245,185,66,0.5)' : 'rgba(251,113,133,0.55)';
-
-    const ray = traceAimRay(striker.x, striker.y, dirX, dirY);
+    // Warm authentic Carrom Pool palette (Amber -> Gold -> Crimson at full power)
+    const accent = powerRatio < 0.5 ? '#fde047' : powerRatio < 0.85 ? '#f59e0b' : '#fb7185';
+    const maxSightLen = 65 + powerRatio * 95; // Compact 65px–160px authentic sight (not full-board laser)
+    const sight = traceShortSight(striker.x, striker.y, dirX, dirY, maxSightLen);
 
     ctx.save();
 
-    const pullClampedX = striker.x - dirX * pull;
-    const pullClampedY = striker.y - dirY * pull;
+    // 1. Slingshot pull-back tension band & thumb handle
+    const pullX = striker.x - dirX * pull;
+    const pullY = striker.y - dirY * pull;
 
-    ctx.strokeStyle = glowColor;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(striker.x - dirY * 14, striker.y + dirX * 14);
+    ctx.lineTo(pullX, pullY);
+    ctx.lineTo(striker.x + dirY * 14, striker.y - dirX * 14);
+    ctx.stroke();
+
+    // Pull handle circle with animated pulse
+    const handlePulse = 7 + powerRatio * 4 + Math.sin(nowMs * 0.015) * 1.2;
+    ctx.fillStyle = accent;
+    ctx.beginPath();
+    ctx.arc(pullX, pullY, handlePulse, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#090d16';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // 2. Rotating power gauge ring around striker
+    ctx.strokeStyle = 'rgba(15, 23, 42, 0.45)';
     ctx.lineWidth = 4;
     ctx.beginPath();
-    ctx.moveTo(striker.x, striker.y);
-    ctx.lineTo(pullClampedX, pullClampedY);
+    ctx.arc(striker.x, striker.y, striker.r + 9, 0, Math.PI * 2);
     ctx.stroke();
 
-    ctx.fillStyle = beamColor;
-    ctx.beginPath();
-    ctx.arc(pullClampedX, pullClampedY, 9 + powerRatio * 4, 0, Math.PI * 2);
-    ctx.fill();
-
-    const spinOffset = nowMs * 0.004;
-    ctx.strokeStyle = beamColor;
-    ctx.lineWidth = 3.5;
-    ctx.beginPath();
-    ctx.arc(striker.x, striker.y, striker.r + 11, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * powerRatio);
-    ctx.stroke();
-
-    ctx.setLineDash([6, 8]);
-    ctx.lineDashOffset = -nowMs * 0.04;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(striker.x, striker.y, striker.r + 17 + Math.sin(nowMs * 0.008) * 2, spinOffset, spinOffset + Math.PI * 2);
-    ctx.stroke();
-    ctx.setLineDash([]);
-
-    const grad = ctx.createLinearGradient(striker.x, striker.y, ray.hitX, ray.hitY);
-    grad.addColorStop(0, beamColor);
-    grad.addColorStop(1, '#ffffff');
-
-    ctx.shadowColor = beamColor;
-    ctx.shadowBlur = 12;
-    ctx.strokeStyle = glowColor;
-    ctx.lineWidth = 8;
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 4;
     ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.moveTo(striker.x, striker.y);
-    ctx.lineTo(ray.hitX, ray.hitY);
+    ctx.arc(striker.x, striker.y, striker.r + 9, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * powerRatio);
     ctx.stroke();
 
-    ctx.strokeStyle = grad;
-    ctx.lineWidth = 2.6;
+    // Subtle rotating inner ticks
+    const tickRot = nowMs * 0.003;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+    ctx.lineWidth = 1.6;
+    ctx.setLineDash([3, 9]);
     ctx.beginPath();
-    ctx.moveTo(striker.x, striker.y);
-    ctx.lineTo(ray.hitX, ray.hitY);
-    ctx.stroke();
-    ctx.shadowBlur = 0;
-
-    const segLen = Math.hypot(ray.hitX - striker.x, ray.hitY - striker.y);
-    const spacing = 34;
-    const flowOffset = (nowMs * 0.14) % spacing;
-
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 2.2;
-    for (let d = flowOffset + 24; d < segLen - 12; d += spacing) {
-      const px = striker.x + dirX * d;
-      const py = striker.y + dirY * d;
-      const alpha = Math.sin((d / segLen) * Math.PI);
-      ctx.globalAlpha = Math.max(0.2, alpha);
-      ctx.beginPath();
-      ctx.moveTo(px - dirX * 6 - dirY * 5, py - dirY * 6 + dirX * 5);
-      ctx.lineTo(px + dirX * 3, py + dirY * 3);
-      ctx.lineTo(px - dirX * 6 + dirY * 5, py - dirY * 6 - dirX * 5);
-      ctx.stroke();
-    }
-    ctx.globalAlpha = 1;
-
-    const pulse = 1 + Math.sin(nowMs * 0.012) * 0.08;
-    ctx.strokeStyle = beamColor;
-    ctx.lineWidth = 2.2;
-    ctx.setLineDash([5, 5]);
-    ctx.lineDashOffset = nowMs * 0.03;
-    ctx.beginPath();
-    ctx.arc(ray.hitX, ray.hitY, STRIKER_RADIUS * pulse, 0, Math.PI * 2);
+    ctx.arc(striker.x, striker.y, striker.r + 14, tickRot, tickRot + Math.PI * 2);
     ctx.stroke();
     ctx.setLineDash([]);
 
-    const branchLen = 85 + powerRatio * 110;
+    // 3. Short tapered aim line with animated marching pearls
+    const startX = striker.x + dirX * (striker.r + 6);
+    const startY = striker.y + dirY * (striker.r + 6);
+    const lineLen = Math.hypot(sight.endX - startX, sight.endY - startY);
 
-    if (ray.hitType === 'coin' && ray.hitCoin) {
-      const impDx = ray.hitCoin.x - ray.hitX;
-      const impDy = ray.hitCoin.y - ray.hitY;
+    if (lineLen > 6) {
+      const grad = ctx.createLinearGradient(startX, startY, sight.endX, sight.endY);
+      grad.addColorStop(0, accent);
+      grad.addColorStop(1, 'rgba(255, 255, 255, 0.12)');
+
+      ctx.strokeStyle = grad;
+      ctx.lineWidth = 3;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(startX, startY);
+      ctx.lineTo(sight.endX, sight.endY);
+      ctx.stroke();
+
+      // Animated directional dots flowing smoothly along the short sight
+      const dotSpacing = 18;
+      const animShift = (nowMs * 0.07) % dotSpacing;
+      for (let d = animShift; d < lineLen; d += dotSpacing) {
+        const ratio = d / lineLen;
+        const px = startX + dirX * d;
+        const py = startY + dirY * d;
+        ctx.fillStyle = accent;
+        ctx.globalAlpha = (1 - ratio * 0.85) * 0.95;
+        ctx.beginPath();
+        ctx.arc(px, py, 3.2 * (1 - ratio * 0.45), 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    // 4. Compact tip / ghost contact indicator if within short sight range
+    if (sight.hitType === 'coin' && sight.hitCoin) {
+      ctx.strokeStyle = '#10b981';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(sight.endX, sight.endY, STRIKER_RADIUS * 0.92, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Short 26px directional kick arrow on the target coin
+      const impDx = sight.hitCoin.x - sight.endX;
+      const impDy = sight.hitCoin.y - sight.endY;
       const impDist = Math.hypot(impDx, impDy) || 1;
       const nx = impDx / impDist;
       const ny = impDy / impDist;
 
       ctx.strokeStyle = '#34d399';
-      ctx.lineWidth = 3;
+      ctx.lineWidth = 2.5;
       ctx.beginPath();
-      ctx.arc(ray.hitCoin.x, ray.hitCoin.y, ray.hitCoin.r + 4, 0, Math.PI * 2);
+      ctx.moveTo(sight.hitCoin.x + nx * sight.hitCoin.r, sight.hitCoin.y + ny * sight.hitCoin.r);
+      ctx.lineTo(sight.hitCoin.x + nx * (sight.hitCoin.r + 24), sight.hitCoin.y + ny * (sight.hitCoin.r + 24));
       ctx.stroke();
-
-      ctx.strokeStyle = '#34d399';
-      ctx.lineWidth = 3;
-      ctx.setLineDash([8, 6]);
-      ctx.lineDashOffset = -nowMs * 0.12;
+    } else {
+      // Crisp arrowhead tip at end of short sight
+      ctx.fillStyle = accent;
       ctx.beginPath();
-      ctx.moveTo(ray.hitCoin.x, ray.hitCoin.y);
-      ctx.lineTo(ray.hitCoin.x + nx * branchLen, ray.hitCoin.y + ny * branchLen);
-      ctx.stroke();
-
-      const dot = dirX * nx + dirY * ny;
-      const tangX = dirX - dot * nx;
-      const tangY = dirY - dot * ny;
-      const tangMag = Math.hypot(tangX, tangY);
-      if (tangMag > 0.08) {
-        ctx.strokeStyle = 'rgba(255,255,255,0.65)';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.moveTo(ray.hitX, ray.hitY);
-        ctx.lineTo(ray.hitX + (tangX / tangMag) * 65, ray.hitY + (tangY / tangMag) * 65);
-        ctx.stroke();
-      }
-      ctx.setLineDash([]);
-    } else if (ray.hitType === 'wall') {
-      const dot = dirX * ray.wallNormal.x + dirY * ray.wallNormal.y;
-      const refX = dirX - 2 * dot * ray.wallNormal.x;
-      const refY = dirY - 2 * dot * ray.wallNormal.y;
-
-      ctx.strokeStyle = beamColor;
-      ctx.lineWidth = 2.4;
-      ctx.setLineDash([7, 7]);
-      ctx.lineDashOffset = -nowMs * 0.12;
-      ctx.beginPath();
-      ctx.moveTo(ray.hitX, ray.hitY);
-      ctx.lineTo(ray.hitX + refX * branchLen, ray.hitY + refY * branchLen);
-      ctx.stroke();
-      ctx.setLineDash([]);
+      ctx.arc(sight.endX, sight.endY, 3.5, 0, Math.PI * 2);
+      ctx.fill();
     }
 
     ctx.restore();
   }
+
+  function drawPocketAnimations() {
+    for (let i = state.pocketAnims.length - 1; i >= 0; i--) {
+      const a = state.pocketAnims[i];
+      a.progress += 0.065;
+      if (a.progress >= 1) {
+        state.pocketAnims.splice(i, 1);
+        continue;
+      }
+
+      const ease = 1 - Math.pow(1 - a.progress, 2);
+      const curDist = a.dist * (1 - ease);
+      const curAngle = a.angle + a.progress * 5.2; // Spiral swirl into the pocket
+      const curX = a.pocketX + Math.cos(curAngle) * curDist;
+      const curY = a.pocketY + Math.sin(curAngle) * curDist;
+      const curScale = Math.max(0.15, 1 - ease * 0.85);
+
+      ctx.save();
+
+      // Expanding glowing shockwave ring around pocket rim
+      ctx.strokeStyle = a.ringColor;
+      ctx.globalAlpha = (1 - a.progress) * 0.85;
+      ctx.lineWidth = 3.5 * (1 - a.progress * 0.5);
+      ctx.beginPath();
+      ctx.arc(a.pocketX, a.pocketY, POCKET_RADIUS * (0.7 + ease * 0.85), 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Shrinking spinning disc dropping into the pocket hole
+      ctx.globalAlpha = 1 - a.progress * 0.7;
+      if (a.type === 'striker' && a.skin) {
+        ctx.fillStyle = a.skin.color;
+        ctx.beginPath();
+        ctx.arc(curX, curY, a.r * curScale, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        drawDisc(curX, curY, a.r * curScale, a.type);
+      }
+
+      ctx.restore();
+    }
+  }
+
+  // Fixed-timestep physics accumulator so board speed is identical on 60Hz, 90Hz & 120Hz screens
+  let lastFrameMs = 0;
+  let physicsAccumulator = 0;
+  const FIXED_STEP_MS = 1000 / 60;
 
   function drawBoard(nowMs) {
     ctx.save();
@@ -1662,6 +1890,7 @@
       ctx.translate(-CENTER, -CENTER);
     }
 
+    // Frame
     const frameGrad = ctx.createLinearGradient(0, 0, BOARD_SIZE, BOARD_SIZE);
     frameGrad.addColorStop(0, '#3b1d0e');
     frameGrad.addColorStop(0.5, '#5c2d16');
@@ -1673,12 +1902,14 @@
     ctx.lineWidth = 3;
     ctx.strokeRect(FRAME_WIDTH - 4, FRAME_WIDTH - 4, BOARD_SIZE - (FRAME_WIDTH - 4) * 2, BOARD_SIZE - (FRAME_WIDTH - 4) * 2);
 
+    // Playing Surface
     const woodGrad = ctx.createRadialGradient(CENTER, CENTER, 40, CENTER, CENTER, 460);
     woodGrad.addColorStop(0, '#f7e3be');
     woodGrad.addColorStop(1, '#e2be87');
     ctx.fillStyle = woodGrad;
     ctx.fillRect(PLAY_MIN, PLAY_MIN, PLAY_MAX - PLAY_MIN, PLAY_MAX - PLAY_MIN);
 
+    // Center Markings
     ctx.strokeStyle = '#991b1b';
     ctx.lineWidth = 2.5;
     ctx.beginPath();
@@ -1691,6 +1922,7 @@
     ctx.arc(CENTER, CENTER, COIN_RADIUS * 5.2, 0, Math.PI * 2);
     ctx.stroke();
 
+    // Diagonal Foul Lines
     ctx.strokeStyle = 'rgba(30, 41, 59, 0.55)';
     ctx.lineWidth = 2;
     [
@@ -1705,6 +1937,7 @@
       ctx.stroke();
     });
 
+    // Baselines
     [BASELINE_Y_TOP, BASELINE_Y_BOTTOM].forEach(by => {
       ctx.strokeStyle = '#1e293b';
       ctx.lineWidth = 2;
@@ -1724,6 +1957,7 @@
       });
     });
 
+    // Pockets
     POCKETS.forEach(p => {
       ctx.fillStyle = '#090d16';
       ctx.beginPath();
@@ -1734,25 +1968,32 @@
       ctx.stroke();
     });
 
+    // Pocket Vortex Drop Animations
+    drawPocketAnimations();
+
+    // Active Coins
     for (const c of state.coins) {
       if (c.pocketed) continue;
       drawDisc(c.x, c.y, c.r, c.type);
     }
 
+    // Ready-to-Aim Striker Halo
     if (state.striker && !state.striker.pocketed && isMyInputAllowed() && state.interactionMode !== 'aim') {
-      const idlePulse = 4 + Math.sin(nowMs * 0.006) * 3;
+      const idlePulse = 4 + Math.sin(nowMs * 0.006) * 2.5;
       ctx.strokeStyle = 'rgba(34, 211, 238, 0.72)';
-      ctx.lineWidth = 2.8;
+      ctx.lineWidth = 2.6;
       ctx.beginPath();
       ctx.arc(state.striker.x, state.striker.y, state.striker.r + idlePulse, 0, Math.PI * 2);
       ctx.stroke();
     }
 
+    // Compact Authentic Aim Sight
     const activeDrag = state.interactionMode === 'aim' && state.dragCurrent ? state.dragCurrent : state.remoteAim;
     if (state.striker && !state.striker.pocketed && activeDrag) {
-      drawAnimatedAimSystem(state.striker, activeDrag, nowMs);
+      drawAuthenticCompactAim(state.striker, activeDrag, nowMs);
     }
 
+    // Striker
     if (state.striker && !state.striker.pocketed) {
       const s = state.striker;
       ctx.save();
@@ -1776,6 +2017,7 @@
       ctx.restore();
     }
 
+    // Particles
     for (let i = state.particles.length - 1; i >= 0; i--) {
       const p = state.particles[i];
       p.x += p.vx;
@@ -1795,6 +2037,7 @@
 
     ctx.restore();
 
+    // Upright Floating Callouts
     for (let i = state.floatingTexts.length - 1; i >= 0; i--) {
       const ft = state.floatingTexts[i];
       ft.y -= 1.1;
@@ -1849,9 +2092,22 @@
   }
 
   function gameLoop(nowMs) {
+    const now = nowMs || performance.now();
+    if (!lastFrameMs) lastFrameMs = now;
+    const dt = Math.min(64, now - lastFrameMs);
+    lastFrameMs = now;
+
     if (screens.game.classList.contains('active')) {
-      if (state.phase === 'moving') stepPhysics();
-      drawBoard(nowMs || performance.now());
+      if (state.phase === 'moving') {
+        physicsAccumulator += dt;
+        while (physicsAccumulator >= FIXED_STEP_MS && state.phase === 'moving') {
+          stepPhysics();
+          physicsAccumulator -= FIXED_STEP_MS;
+        }
+      } else {
+        physicsAccumulator = 0;
+      }
+      drawBoard(now);
     }
     requestAnimationFrame(gameLoop);
   }
@@ -1912,12 +2168,17 @@
       if (!res.ok) throw new Error('Publish updated Firebase rules first.');
 
       codeLabel.textContent = code;
-      waitMsg.textContent = 'Share this 6-letter code with your friend...';
-      startRoomPolling(code, true, selectedRuleset);
+      waitMsg.textContent = 'Waiting for friend to enter code & send challenge...';
+      connectRoomStream(code, true);
     } catch (err) {
       codeLabel.textContent = 'ERROR';
-      waitMsg.textContent = err.message || 'Could not create room. Check Firebase Rules.';
+      waitMsg.textContent = err.message || 'Could not create room.';
     }
+  };
+
+  document.getElementById('btn-cancel-room').onclick = () => {
+    cleanupRoom(true);
+    showFloatingToast('Room closed');
   };
 
   document.getElementById('btn-join-room').onclick = async () => {
@@ -1931,13 +2192,11 @@
     }
 
     cleanupRoom();
-    const statusBox = document.getElementById('room-status-box');
-    const codeLabel = document.getElementById('display-room-code');
-    const waitMsg = document.getElementById('room-wait-msg');
-
-    statusBox.classList.remove('hidden');
-    codeLabel.textContent = rawCode;
-    waitMsg.textContent = 'Joining room...';
+    showInviteModal({
+      title: 'SENDING CHALLENGE...',
+      message: `Connecting to Room ${rawCode}...`,
+      showDecisionButtons: false
+    });
 
     try {
       const res = await fetch(`${FIREBASE_DB_URL}/rooms/${rawCode}.json`);
@@ -1945,35 +2204,35 @@
       const room = await res.json();
 
       if (!room || room.status !== 'waiting') {
-        waitMsg.textContent = 'Room not found or already full. Check the 6-letter code.';
-        return;
+        hideInviteModal();
+        return showGameAlert(
+          'ROOM UNAVAILABLE',
+          'Room not found or another player is already challenging the host.',
+          '🚫'
+        );
       }
 
-      const updatedRoom = {
-        ...room,
-        status: 'ready',
-        p2Name: profile.displayName,
-        p2Striker: profile.equipped
-      };
-
+      // Send challenge request instead of auto-starting
       await fetch(`${FIREBASE_DB_URL}/rooms/${rawCode}.json`, {
-        method: 'PUT',
+        method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(updatedRoom)
+        body: JSON.stringify({
+          status: 'requested',
+          p2Name: profile.displayName,
+          p2Striker: profile.equipped
+        })
       });
 
-      startRoomPolling(rawCode, false, updatedRoom.ruleset);
-      startMatch({
-        mode: 'online',
-        ruleset: updatedRoom.ruleset || 'classic',
-        myRole: 2,
-        p1Name: updatedRoom.p1Name,
-        p2Name: updatedRoom.p2Name,
-        p1Striker: updatedRoom.p1Striker,
-        p2Striker: updatedRoom.p2Striker
+      showInviteModal({
+        title: 'WAITING FOR HOST...',
+        message: `Challenge sent to ${room.p1Name}! Waiting for them to accept or decline...`,
+        showDecisionButtons: false
       });
+
+      connectRoomStream(rawCode, false);
     } catch (_) {
-      waitMsg.textContent = 'Unable to join room. Check internet connection.';
+      hideInviteModal();
+      showGameAlert('CONNECTION ERROR', 'Unable to reach room. Check your internet connection.', '📡');
     }
   };
 
@@ -1989,7 +2248,7 @@
     btn.onclick = () => {
       const emote = btn.dataset.emote;
       showEmoteBubble(emote);
-      if (state.mode === 'online') sendNet({ type: 'emote', emote });
+      if (state.mode === 'online') sendOrderedEvent({ type: 'emote', emote });
     };
   });
 
@@ -2001,12 +2260,12 @@
 
   document.getElementById('btn-quit-match').onclick = () => {
     if (state.blitzTimerId) clearInterval(state.blitzTimerId);
-    if (state.mode === 'online') cleanupRoom();
+    if (state.mode === 'online') cleanupRoom(true);
     showScreen('menu');
   };
 
   document.getElementById('btn-rematch').onclick = () => {
-    if (state.mode === 'online') sendNet({ type: 'rematch' });
+    if (state.mode === 'online') sendOrderedEvent({ type: 'rematch' });
     startMatch({
       mode: state.mode,
       ruleset: state.ruleset,
@@ -2021,7 +2280,7 @@
 
   document.getElementById('btn-back-lobby').onclick = () => {
     document.getElementById('gameover-modal').classList.add('hidden');
-    if (state.mode === 'online') cleanupRoom();
+    if (state.mode === 'online') cleanupRoom(true);
     showScreen('menu');
   };
 

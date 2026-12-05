@@ -1,7 +1,7 @@
 :root {
   --bg-dark: #070b14;
-  --glass: rgba(16, 23, 41, 0.82);
-  --glass-border: rgba(255, 255, 255, 0.12);
+  --glass: rgba(16, 23, 41, 0.86);
+  --glass-border: rgba(255, 255, 255, 0.13);
   --gold: #f5b942;
   --gold-bright: #fde047;
   --cyan: #22d3ee;
@@ -603,10 +603,16 @@ html, body {
 .action-btn {
   border: none;
   border-radius: 10px;
-  padding: 10px 14px;
+  padding: 10px 15px;
   font-weight: 800;
   cursor: pointer;
   font-family: 'Outfit', sans-serif;
+  transition: transform 0.12s, filter 0.15s;
+}
+
+.action-btn:hover {
+  filter: brightness(1.08);
+  transform: translateY(-1px);
 }
 
 .gold-btn {
@@ -619,12 +625,33 @@ html, body {
   color: #090d16;
 }
 
+.emerald-btn {
+  background: linear-gradient(135deg, #10b981, #059669);
+  color: #ffffff;
+  flex: 1;
+}
+
+.rose-btn {
+  background: rgba(244, 63, 94, 0.22);
+  border: 1px solid rgba(244, 63, 94, 0.55);
+  color: #fda4af;
+  flex: 1;
+}
+
 .room-status {
   margin-top: 10px;
   background: rgba(0, 0, 0, 0.35);
   padding: 10px;
   border-radius: 12px;
   text-align: center;
+}
+
+.room-code-line {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex-wrap: wrap;
 }
 
 .room-status strong {
@@ -637,11 +664,10 @@ html, body {
 .room-status p {
   font-size: 0.76rem;
   color: var(--muted);
-  margin-top: 4px;
+  margin-top: 6px;
 }
 
 .mini-btn {
-  margin-left: 8px;
   background: rgba(255, 255, 255, 0.14);
   border: 1px solid var(--glass-border);
   color: #ffffff;
@@ -651,6 +677,12 @@ html, body {
   font-size: 0.72rem;
   font-weight: 700;
   font-family: 'Outfit', sans-serif;
+}
+
+.danger-mini {
+  background: rgba(244, 63, 94, 0.22);
+  border-color: rgba(244, 63, 94, 0.45);
+  color: #fda4af;
 }
 
 /* Right Column: Armory & Global Leaderboard */
@@ -971,7 +1003,7 @@ html, body {
   font-family: 'Outfit', sans-serif;
 }
 
-/* Modals (Game Over + In-Game Custom Alert) */
+/* Modals (Game Over + Invite + In-Game Custom Alert) */
 .modal-overlay {
   position: fixed;
   inset: 0;
@@ -985,9 +1017,42 @@ html, body {
 
 .modal-card {
   text-align: center;
-  width: min(380px, 92vw);
+  width: min(390px, 92vw);
   padding: 26px;
   animation: modalPop 0.22s ease-out;
+}
+
+.invite-modal-card {
+  border-color: rgba(34, 211, 238, 0.55);
+  box-shadow: 0 0 40px rgba(34, 211, 238, 0.22);
+}
+
+.invite-pulse-ring {
+  width: 64px;
+  height: 64px;
+  margin: 0 auto 12px;
+  border-radius: 50%;
+  background: rgba(34, 211, 238, 0.16);
+  border: 2px solid var(--cyan);
+  display: grid;
+  place-items: center;
+  font-size: 1.9rem;
+  animation: floatPuck 1.4s ease-in-out infinite;
+}
+
+.invite-modal-card h3 {
+  font-size: 1.2rem;
+  font-weight: 900;
+  letter-spacing: 1px;
+  color: var(--cyan);
+  margin-bottom: 8px;
+}
+
+.invite-modal-card p {
+  font-size: 0.92rem;
+  color: var(--text);
+  line-height: 1.45;
+  margin-bottom: 18px;
 }
 
 .alert-modal-card {
@@ -1072,7 +1137,7 @@ html, body {
 }
 
 @keyframes floatPuck {
-  50% { transform: translateY(-8px); }
+  50% { transform: translateY(-7px); }
 }
 
 @keyframes modalPop {

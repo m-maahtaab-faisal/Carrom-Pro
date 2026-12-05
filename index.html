@@ -24,7 +24,7 @@
     </div>
   </div>
 
-  <!-- 2. Strong Auth Screen (Sign In / Register / Guest Mode) -->
+  <!-- 2. Strong Auth Screen -->
   <div id="auth-screen" class="screen">
     <div class="auth-wrapper">
       <div class="glass-card auth-card">
@@ -143,9 +143,9 @@
             <div class="arena-icon">🌐</div>
             <div class="arena-info">
               <strong>ONLINE ROOM MATCH</strong>
-              <span>Play friends across devices via Room Code</span>
+              <span>Challenge friends with live invite approval</span>
             </div>
-            <span id="server-badge" class="status-tag">CLOUD LIVE</span>
+            <span id="server-badge" class="status-tag">STREAM LIVE</span>
           </button>
         </div>
 
@@ -159,8 +159,11 @@
             </div>
           </div>
           <div id="room-status-box" class="room-status hidden">
-            <span>ROOM CODE: <strong id="display-room-code">------</strong></span>
-            <button type="button" id="btn-copy-code" class="mini-btn">COPY</button>
+            <div class="room-code-line">
+              <span>ROOM CODE: <strong id="display-room-code">------</strong></span>
+              <button type="button" id="btn-copy-code" class="mini-btn">COPY</button>
+              <button type="button" id="btn-cancel-room" class="mini-btn danger-mini">CANCEL</button>
+            </div>
             <p id="room-wait-msg">Share this 6-letter code with your friend...</p>
           </div>
         </div>
@@ -256,7 +259,23 @@
     </div>
   </div>
 
-  <!-- Custom In-Game Alert / Warning Modal (Replaces Browser alert()) -->
+  <!-- Challenge Invitation Modal (Accept / Decline Match Request) -->
+  <div id="invite-modal" class="modal-overlay hidden">
+    <div class="glass-card modal-card invite-modal-card">
+      <div class="invite-pulse-ring">⚔️</div>
+      <h3 id="invite-modal-title">MATCH CHALLENGE!</h3>
+      <p id="invite-modal-msg">Player wants to challenge you in an Online Match.</p>
+      <div id="invite-action-btns" class="modal-btns">
+        <button type="button" id="btn-accept-invite" class="action-btn emerald-btn">✓ PLAY NOW</button>
+        <button type="button" id="btn-decline-invite" class="action-btn rose-btn">✕ REJECT</button>
+      </div>
+      <div id="invite-wait-btns" class="modal-btns hidden">
+        <button type="button" id="btn-cancel-invite" class="action-btn rose-btn full-btn">CANCEL REQUEST</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Custom In-Game Alert / Warning Modal -->
   <div id="in-game-modal" class="modal-overlay hidden">
     <div class="glass-card modal-card alert-modal-card">
       <div id="in-game-modal-icon" class="alert-icon">⚠️</div>
