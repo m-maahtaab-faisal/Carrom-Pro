@@ -1,5 +1,5 @@
 (() => {
-  // Your Firebase Realtime Database Endpoint
+  // Firebase Realtime Database Endpoint
   const FIREBASE_DB_URL = 'https://carrom-pro-1a302-default-rtdb.firebaseio.com';
 
   const BOARD_SIZE = 760;
@@ -34,6 +34,31 @@
   ];
 
   // ==========================================
+  // 0. IN-GAME MODAL & TOAST SYSTEM (NO BROWSER ALERTS)
+  // ==========================================
+  let floatingToastTimer = null;
+
+  function showGameAlert(title, message, icon = '⚠️') {
+    window.sfx.playFoul();
+    document.getElementById('in-game-modal-icon').textContent = icon;
+    document.getElementById('in-game-modal-title').textContent = title;
+    document.getElementById('in-game-modal-msg').textContent = message;
+    document.getElementById('in-game-modal').classList.remove('hidden');
+  }
+
+  function showFloatingToast(message) {
+    const el = document.getElementById('floating-game-toast');
+    el.textContent = message;
+    el.classList.remove('hidden');
+    if (floatingToastTimer) clearTimeout(floatingToastTimer);
+    floatingToastTimer = setTimeout(() => el.classList.add('hidden'), 2400);
+  }
+
+  document.getElementById('btn-close-in-game-modal').onclick = () => {
+    document.getElementById('in-game-modal').classList.add('hidden');
+  };
+
+  // ==========================================
   // 1. STRONG PBKDF2 AUTH & CLOUD DATABASE
   // ==========================================
   let profile = {
@@ -64,7 +89,6 @@
     return Array.from(bytes).map(b => b.toString(16).padStart(2, '0')).join('');
   }
 
-  // 100,000-iteration PBKDF2-HMAC-SHA256 cryptographic password derivation
   async function derivePasswordHash(password, saltHex) {
     const enc = new TextEncoder();
     const keyMaterial = await crypto.subtle.importKey(
@@ -433,7 +457,7 @@
 
   document.getElementById('btn-logout').onclick = () => {
     localStorage.removeItem('carrom_pro_session');
-    cleanupPeer();
+    cleanupRoom();
     clearAuthError();
     passInput.value = '';
     showScreen('auth');
@@ -470,11 +494,11 @@
   }
 
   // ==========================================
-  // 2. PEERJS WEBRTC P2P MULTIPLAYER ENGINE
+  // 2. FIREBASE REALTIME ROOM MULTIPLAYER ENGINE
   // ==========================================
-  const PEER_PREFIX = 'carrompro1a302-';
-  let peer = null;
-  let conn = null;
+  let activeRoomCode = null;
+  let roomPollTimer = null;
+  let lastProcessedEventId = 0;
 
   function generateRoomCode() {
     const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -483,110 +507,111 @@
     return code;
   }
 
-  function cleanupPeer() {
-    if (conn) {
-      try { conn.close(); } catch (_) {}
-      conn = null;
+  function cleanupRoom() {
+    if (roomPollTimer) {
+      clearInterval(roomPollTimer);
+      roomPollTimer = null;
     }
-    if (peer) {
-      try { peer.destroy(); } catch (_) {}
-      peer = null;
+    if (activeRoomCode) {
+      const codeToRemove = activeRoomCode;
+      activeRoomCode = null;
+      fetch(`${FIREBASE_DB_URL}/rooms/${codeToRemove}.json`, { method: 'DELETE' }).catch(() => {});
     }
+    lastProcessedEventId = 0;
   }
 
-  function sendNet(payload) {
-    if (conn && conn.open) {
-      conn.send(payload);
-    }
+  async function sendNet(payload) {
+    if (!activeRoomCode) return;
+    const eventId = Date.now() + Math.floor(Math.random() * 1000);
+    const packet = { ...payload, senderRole: state.myRole, eventId };
+    try {
+      await fetch(`${FIREBASE_DB_URL}/rooms/${activeRoomCode}/lastEvent.json`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(packet)
+      });
+    } catch (_) {}
   }
 
-  function bindConnectionEvents(connection, isHost, rulesetForHost) {
-    conn = connection;
+  function startRoomPolling(code, isHost, rulesetForHost) {
+    if (roomPollTimer) clearInterval(roomPollTimer);
+    activeRoomCode = code;
+    lastProcessedEventId = 0;
 
-    conn.on('open', () => {
-      if (!isHost) {
-        sendNet({
-          type: 'hello',
-          name: profile.displayName,
-          strikerId: profile.equipped
-        });
-      }
-    });
+    roomPollTimer = setInterval(async () => {
+      if (!activeRoomCode) return;
+      try {
+        const res = await fetch(`${FIREBASE_DB_URL}/rooms/${activeRoomCode}.json`);
+        if (!res.ok) return;
+        const room = await res.json();
 
-    conn.on('data', (msg) => {
-      if (!msg || typeof msg !== 'object') return;
-
-      if (msg.type === 'hello' && isHost) {
-        const matchConfig = {
-          type: 'start_match',
-          ruleset: rulesetForHost,
-          p1Name: profile.displayName,
-          p2Name: msg.name || 'Guest',
-          p1Striker: profile.equipped,
-          p2Striker: msg.strikerId || 'neon'
-        };
-        sendNet(matchConfig);
-        startMatch({
-          mode: 'online',
-          ruleset: matchConfig.ruleset,
-          myRole: 1,
-          p1Name: matchConfig.p1Name,
-          p2Name: matchConfig.p2Name,
-          p1Striker: matchConfig.p1Striker,
-          p2Striker: matchConfig.p2Striker
-        });
-      } else if (msg.type === 'start_match') {
-        startMatch({
-          mode: 'online',
-          ruleset: msg.ruleset,
-          myRole: 2,
-          p1Name: msg.p1Name,
-          p2Name: msg.p2Name,
-          p1Striker: msg.p1Striker,
-          p2Striker: msg.p2Striker
-        });
-      } else if (msg.type === 'aim_update') {
-        if (state.striker) state.striker.x = msg.x;
-        state.remoteAim = msg.drag;
-      } else if (msg.type === 'take_shot') {
-        launchStriker(msg.x, msg.y, msg.vx, msg.vy);
-      } else if (msg.type === 'sync_state') {
-        state.turn = msg.turn;
-        state.queenState = msg.queenState;
-        msg.coins.forEach(sc => {
-          const local = state.coins.find(c => c.id === sc.id);
-          if (local) {
-            local.x = sc.x;
-            local.y = sc.y;
-            local.pocketed = sc.pocketed;
-            local.vx = 0;
-            local.vy = 0;
+        if (!room) {
+          if (screens.game.classList.contains('active')) {
+            cleanupRoom();
+            showScreen('menu');
+            showGameAlert('OPPONENT LEFT', 'Your opponent disconnected from the room.', '🚪');
           }
-        });
-        resetStrikerForTurn();
-        updateHUD();
-      } else if (msg.type === 'emote') {
-        showEmoteBubble(msg.emote);
-      } else if (msg.type === 'rematch') {
-        startMatch({
-          mode: 'online',
-          ruleset: state.ruleset,
-          myRole: state.myRole,
-          p1Name: state.p1Name,
-          p2Name: state.p2Name,
-          p1Striker: state.p1Striker,
-          p2Striker: state.p2Striker
-        });
-      }
-    });
+          return;
+        }
 
-    conn.on('close', () => {
-      if (screens.game.classList.contains('active')) {
-        alert('Opponent disconnected from the match.');
-        showScreen('menu');
-      }
-      cleanupPeer();
-    });
+        if (isHost && room.status === 'ready' && !screens.game.classList.contains('active')) {
+          await fetch(`${FIREBASE_DB_URL}/rooms/${activeRoomCode}/status.json`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify('playing')
+          });
+          startMatch({
+            mode: 'online',
+            ruleset: room.ruleset || rulesetForHost,
+            myRole: 1,
+            p1Name: room.p1Name,
+            p2Name: room.p2Name,
+            p1Striker: room.p1Striker,
+            p2Striker: room.p2Striker
+          });
+          return;
+        }
+
+        const ev = room.lastEvent;
+        if (ev && ev.eventId && ev.eventId !== lastProcessedEventId && ev.senderRole !== state.myRole) {
+          lastProcessedEventId = ev.eventId;
+
+          if (ev.type === 'aim_update') {
+            if (state.striker) state.striker.x = ev.x;
+            state.remoteAim = ev.drag;
+          } else if (ev.type === 'take_shot') {
+            launchStriker(ev.x, ev.y, ev.vx, ev.vy);
+          } else if (ev.type === 'sync_state') {
+            state.turn = ev.turn;
+            state.queenState = ev.queenState;
+            ev.coins.forEach(sc => {
+              const local = state.coins.find(c => c.id === sc.id);
+              if (local) {
+                local.x = sc.x;
+                local.y = sc.y;
+                local.pocketed = sc.pocketed;
+                local.vx = 0;
+                local.vy = 0;
+              }
+            });
+            resetStrikerForTurn();
+            updateHUD();
+          } else if (ev.type === 'emote') {
+            showEmoteBubble(ev.emote);
+          } else if (ev.type === 'rematch') {
+            startMatch({
+              mode: 'online',
+              ruleset: state.ruleset,
+              myRole: state.myRole,
+              p1Name: state.p1Name,
+              p2Name: state.p2Name,
+              p1Striker: state.p1Striker,
+              p2Striker: state.p2Striker
+            });
+          }
+        }
+      } catch (_) {}
+    }, 350);
   }
 
   // ==========================================
@@ -715,6 +740,7 @@
           profile.equipped = s.id;
           saveProfile();
           renderArmory();
+          showFloatingToast(`Equipped ${s.name}`);
         } else if (profile.coins >= s.cost) {
           profile.coins -= s.cost;
           profile.unlocked.push(s.id);
@@ -722,8 +748,14 @@
           saveProfile();
           renderArmory();
           window.sfx.playPocket(true);
+          showFloatingToast(`Unlocked & Equipped ${s.name}!`);
         } else {
-          alert('Not enough coins! Win matches to earn more.');
+          const needed = s.cost - profile.coins;
+          showGameAlert(
+            'INSUFFICIENT COINS',
+            `You need ${needed} more coins to unlock ${s.name}. Win matches in the arena to earn more!`,
+            '🪙'
+          );
         }
       };
       grid.appendChild(card);
@@ -1827,7 +1859,10 @@
   // ==========================================
   // 6. LOBBY & ONLINE ROOM LISTENERS
   // ==========================================
-  document.getElementById('btn-refresh-lb').onclick = fetchLeaderboard;
+  document.getElementById('btn-refresh-lb').onclick = () => {
+    fetchLeaderboard();
+    showFloatingToast('Global rankings updated');
+  };
 
   let selectedRuleset = 'classic';
   document.querySelectorAll('.mode-pill').forEach(btn => {
@@ -1851,11 +1886,8 @@
     document.getElementById('online-drawer').classList.toggle('hidden');
   };
 
-  document.getElementById('btn-create-room').onclick = () => {
-    if (typeof Peer === 'undefined') {
-      return alert('PeerJS library failed to load. Check your internet connection.');
-    }
-    cleanupPeer();
+  document.getElementById('btn-create-room').onclick = async () => {
+    cleanupRoom();
     const code = generateRoomCode();
     const statusBox = document.getElementById('room-status-box');
     const codeLabel = document.getElementById('display-room-code');
@@ -1863,57 +1895,93 @@
 
     statusBox.classList.remove('hidden');
     codeLabel.textContent = '...';
-    waitMsg.textContent = 'Generating live room code...';
+    waitMsg.textContent = 'Creating cloud room...';
 
-    peer = new Peer(PEER_PREFIX + code);
-    peer.on('open', () => {
+    try {
+      const res = await fetch(`${FIREBASE_DB_URL}/rooms/${code}.json`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          status: 'waiting',
+          ruleset: selectedRuleset,
+          p1Name: profile.displayName,
+          p1Striker: profile.equipped,
+          createdAt: Date.now()
+        })
+      });
+      if (!res.ok) throw new Error('Publish updated Firebase rules first.');
+
       codeLabel.textContent = code;
-      waitMsg.textContent = 'Waiting for friend to enter this code...';
-    });
-
-    peer.on('connection', (incomingConn) => {
-      waitMsg.textContent = 'Opponent joined! Launching match...';
-      bindConnectionEvents(incomingConn, true, selectedRuleset);
-    });
-
-    peer.on('error', (err) => {
-      waitMsg.textContent = `Connection issue (${err.type}). Try creating again.`;
-    });
+      waitMsg.textContent = 'Share this 6-letter code with your friend...';
+      startRoomPolling(code, true, selectedRuleset);
+    } catch (err) {
+      codeLabel.textContent = 'ERROR';
+      waitMsg.textContent = err.message || 'Could not create room. Check Firebase Rules.';
+    }
   };
 
-  document.getElementById('btn-join-room').onclick = () => {
-    if (typeof Peer === 'undefined') {
-      return alert('PeerJS library failed to load. Check your internet connection.');
-    }
+  document.getElementById('btn-join-room').onclick = async () => {
     const rawCode = document.getElementById('room-code-input').value.trim().toUpperCase();
     if (rawCode.length !== 6) {
-      return alert('Enter the 6-character room code from your friend.');
+      return showGameAlert(
+        'INVALID ROOM CODE',
+        'Please enter the exact 6-character room code shared by your friend.',
+        '🔑'
+      );
     }
 
-    cleanupPeer();
+    cleanupRoom();
     const statusBox = document.getElementById('room-status-box');
     const codeLabel = document.getElementById('display-room-code');
     const waitMsg = document.getElementById('room-wait-msg');
 
     statusBox.classList.remove('hidden');
     codeLabel.textContent = rawCode;
-    waitMsg.textContent = 'Connecting to host...';
+    waitMsg.textContent = 'Joining room...';
 
-    peer = new Peer();
-    peer.on('open', () => {
-      const outgoingConn = peer.connect(PEER_PREFIX + rawCode, { reliable: true });
-      bindConnectionEvents(outgoingConn, false, selectedRuleset);
-    });
+    try {
+      const res = await fetch(`${FIREBASE_DB_URL}/rooms/${rawCode}.json`);
+      if (!res.ok) throw new Error('Database error');
+      const room = await res.json();
 
-    peer.on('error', () => {
-      waitMsg.textContent = 'Room not found or host offline. Verify the 6-letter code.';
-    });
+      if (!room || room.status !== 'waiting') {
+        waitMsg.textContent = 'Room not found or already full. Check the 6-letter code.';
+        return;
+      }
+
+      const updatedRoom = {
+        ...room,
+        status: 'ready',
+        p2Name: profile.displayName,
+        p2Striker: profile.equipped
+      };
+
+      await fetch(`${FIREBASE_DB_URL}/rooms/${rawCode}.json`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(updatedRoom)
+      });
+
+      startRoomPolling(rawCode, false, updatedRoom.ruleset);
+      startMatch({
+        mode: 'online',
+        ruleset: updatedRoom.ruleset || 'classic',
+        myRole: 2,
+        p1Name: updatedRoom.p1Name,
+        p2Name: updatedRoom.p2Name,
+        p1Striker: updatedRoom.p1Striker,
+        p2Striker: updatedRoom.p2Striker
+      });
+    } catch (_) {
+      waitMsg.textContent = 'Unable to join room. Check internet connection.';
+    }
   };
 
   document.getElementById('btn-copy-code').onclick = () => {
     const code = document.getElementById('display-room-code').textContent;
     navigator.clipboard?.writeText(code);
     document.getElementById('btn-copy-code').textContent = 'COPIED!';
+    showFloatingToast(`Room code ${code} copied!`);
     setTimeout(() => { document.getElementById('btn-copy-code').textContent = 'COPY'; }, 1500);
   };
 
@@ -1928,11 +1996,12 @@
   document.getElementById('btn-sound').onclick = (e) => {
     const on = window.sfx.toggle();
     e.target.textContent = on ? '🔊' : '🔇';
+    showFloatingToast(on ? 'Audio Enabled' : 'Audio Muted');
   };
 
   document.getElementById('btn-quit-match').onclick = () => {
     if (state.blitzTimerId) clearInterval(state.blitzTimerId);
-    if (state.mode === 'online') cleanupPeer();
+    if (state.mode === 'online') cleanupRoom();
     showScreen('menu');
   };
 
@@ -1952,7 +2021,7 @@
 
   document.getElementById('btn-back-lobby').onclick = () => {
     document.getElementById('gameover-modal').classList.add('hidden');
-    if (state.mode === 'online') cleanupPeer();
+    if (state.mode === 'online') cleanupRoom();
     showScreen('menu');
   };
 

@@ -37,13 +37,11 @@
         </div>
 
         <form id="auth-form" class="auth-form" autocomplete="off">
-          <!-- Sign-In Identifier -->
           <div id="group-login-id" class="input-group">
             <label for="auth-login-id">EMAIL OR PLAYER TAG</label>
             <input type="text" id="auth-login-id" placeholder="you@example.com or Mahtab_Pro" />
           </div>
 
-          <!-- Registration-Only Fields -->
           <div id="group-reg-fields" class="reg-fields hidden">
             <div class="input-group">
               <label for="auth-email">EMAIL ADDRESS</label>
@@ -56,7 +54,6 @@
             </div>
           </div>
 
-          <!-- Password Field with Show/Hide Toggle -->
           <div class="input-group">
             <label for="auth-password">STRONG PASSWORD</label>
             <div class="password-box">
@@ -69,7 +66,6 @@
             </div>
           </div>
 
-          <!-- Confirm Password (Register Only) -->
           <div id="group-confirm-pass" class="input-group hidden">
             <label for="auth-confirm">CONFIRM PASSWORD</label>
             <input type="password" id="auth-confirm" maxlength="64" placeholder="Re-enter strong password" />
@@ -97,13 +93,12 @@
         <div id="db-sync-pill" class="badge-pill db-pill">☁️ CLOUD</div>
         <div class="badge-pill level-pill">LVL <span id="ui-level">1</span></div>
         <div class="badge-pill coin-pill">🪙 <span id="ui-coins">500</span></div>
-        <button id="btn-sound" class="icon-btn" title="Toggle Audio">🔊</button>
-        <button id="btn-logout" class="logout-btn" title="Sign Out">LOGOUT</button>
+        <button type="button" id="btn-sound" class="icon-btn" title="Toggle Audio">🔊</button>
+        <button type="button" id="btn-logout" class="logout-btn" title="Sign Out">LOGOUT</button>
       </div>
     </header>
 
     <main class="lobby-grid">
-      <!-- Left: Mode Selection -->
       <section class="glass-card hero-card">
         <div class="profile-row">
           <div class="account-pill">
@@ -150,7 +145,7 @@
               <strong>ONLINE ROOM MATCH</strong>
               <span>Play friends across devices via Room Code</span>
             </div>
-            <span id="server-badge" class="status-tag">P2P READY</span>
+            <span id="server-badge" class="status-tag">CLOUD LIVE</span>
           </button>
         </div>
 
@@ -171,7 +166,6 @@
         </div>
       </section>
 
-      <!-- Right: Striker Armory & Global Leaderboard -->
       <div class="right-column">
         <section class="glass-card armory-card">
           <div class="armory-header">
@@ -262,8 +256,21 @@
     </div>
   </div>
 
-  <!-- PeerJS WebRTC Client -->
-  <script src="https://unpkg.com/peerjs@1.5.5/dist/peerjs.min.js"></script>
+  <!-- Custom In-Game Alert / Warning Modal (Replaces Browser alert()) -->
+  <div id="in-game-modal" class="modal-overlay hidden">
+    <div class="glass-card modal-card alert-modal-card">
+      <div id="in-game-modal-icon" class="alert-icon">⚠️</div>
+      <h3 id="in-game-modal-title">NOTICE</h3>
+      <p id="in-game-modal-msg">Message goes here</p>
+      <div class="modal-btns">
+        <button type="button" id="btn-close-in-game-modal" class="action-btn gold-btn full-btn">GOT IT</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Custom Floating In-Game Toast -->
+  <div id="floating-game-toast" class="floating-game-toast hidden"></div>
+
   <script src="audio.js"></script>
   <script src="game.js"></script>
 </body>
