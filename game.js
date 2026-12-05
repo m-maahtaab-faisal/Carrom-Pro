@@ -26,14 +26,171 @@
   const MAX_SPEED = 36;
 
   const STRIKERS = [
-    { id: 'ivory', name: 'Classic Ivory', cost: 0, color: '#fef9c3', rim: '#ca8a04', trail: 'rgba(253, 224, 71, 0.45)' },
-    { id: 'neon', name: 'Cyber Pulse', cost: 250, color: '#06b6d4', rim: '#cffafe', trail: 'rgba(34, 211, 238, 0.55)' },
-    { id: 'inferno', name: 'Inferno Core', cost: 500, color: '#ef4444', rim: '#fde047', trail: 'rgba(249, 115, 22, 0.6)' },
-    { id: 'royal', name: 'Royal Maharaja', cost: 900, color: '#a855f7', rim: '#f5b942', trail: 'rgba(245, 185, 66, 0.65)' }
+    {
+      id: 'ivory',
+      name: 'Classic Ivory',
+      cost: 0,
+      aimRange: 260,
+      aimPct: 45,
+      powerPct: 75,
+      bouncePreview: false,
+      perk: '260px Standard Sight',
+      color: '#fef9c3',
+      rim: '#ca8a04',
+      sightColor: '#fde047',
+      trail: 'rgba(253, 224, 71, 0.45)'
+    },
+    {
+      id: 'neon',
+      name: 'Cyber Pulse',
+      cost: 250,
+      aimRange: 390,
+      aimPct: 68,
+      powerPct: 84,
+      bouncePreview: false,
+      perk: '390px Extended Laser Sight',
+      color: '#06b6d4',
+      rim: '#cffafe',
+      sightColor: '#22d3ee',
+      trail: 'rgba(34, 211, 238, 0.55)'
+    },
+    {
+      id: 'inferno',
+      name: 'Inferno Core',
+      cost: 500,
+      aimRange: 540,
+      aimPct: 86,
+      powerPct: 92,
+      bouncePreview: true,
+      perk: '540px Sight + Wall Bank Preview',
+      color: '#ef4444',
+      rim: '#fde047',
+      sightColor: '#fb923c',
+      trail: 'rgba(249, 115, 22, 0.6)'
+    },
+    {
+      id: 'royal',
+      name: 'Royal Maharaja',
+      cost: 900,
+      aimRange: 760,
+      aimPct: 100,
+      powerPct: 100,
+      bouncePreview: true,
+      perk: '760px Full-Board Master Sight + Bank',
+      color: '#a855f7',
+      rim: '#f5b942',
+      sightColor: '#f5b942',
+      trail: 'rgba(245, 185, 66, 0.65)'
+    }
+  ];
+
+  const PUCK_SETS = [
+    {
+      id: 'classic_wood',
+      name: 'Tournament Classic',
+      cost: 0,
+      perk: 'Official ICF Ivory, Ebony & Crimson',
+      whiteTop: '#ffffff',
+      whiteBot: '#cbd5e1',
+      blackTop: '#475569',
+      blackBot: '#0f172a',
+      queenTop: '#fb7185',
+      queenBot: '#be123c',
+      ring: 'rgba(255,255,255,0.32)'
+    },
+    {
+      id: 'emerald_jade',
+      name: 'Emerald Jade',
+      cost: 200,
+      perk: 'Polished Pearl, Jade & Ruby Queen',
+      whiteTop: '#ecfdf5',
+      whiteBot: '#6ee7b7',
+      blackTop: '#065f46',
+      blackBot: '#022c22',
+      queenTop: '#f43f5e',
+      queenBot: '#9f1239',
+      ring: 'rgba(167, 243, 208, 0.45)'
+    },
+    {
+      id: 'cyber_neon',
+      name: 'Cyber Neon',
+      cost: 450,
+      perk: 'Electric Ice, Obsidian & Magenta',
+      whiteTop: '#e0f2fe',
+      whiteBot: '#38bdf8',
+      blackTop: '#312e81',
+      blackBot: '#090d16',
+      queenTop: '#e879f9',
+      queenBot: '#a21caf',
+      ring: 'rgba(34, 211, 238, 0.55)'
+    },
+    {
+      id: 'imperial_gold',
+      name: 'Imperial Gold',
+      cost: 800,
+      perk: '24K Sunburst, Onyx & Royal Rose',
+      whiteTop: '#fef08a',
+      whiteBot: '#d97706',
+      blackTop: '#292524',
+      blackBot: '#0c0a09',
+      queenTop: '#fda4af',
+      queenBot: '#e11d48',
+      ring: 'rgba(253, 224, 71, 0.65)'
+    }
   ];
 
   // ==========================================
-  // 0. IN-GAME MODAL, INVITE & TOAST SYSTEM
+  // 0. MOBILE LOBBY SECTION NAVIGATION
+  // ==========================================
+  const lobbyViews = {
+    home: document.getElementById('view-home'),
+    friends: document.getElementById('view-friends'),
+    offline: document.getElementById('view-offline'),
+    ranks: document.getElementById('view-ranks')
+  };
+
+  function switchLobbyView(viewName) {
+    Object.entries(lobbyViews).forEach(([key, el]) => {
+      if (el) el.classList.toggle('hidden', key !== viewName);
+    });
+
+    document.querySelectorAll('.bnav-btn[data-bnav]').forEach(btn => {
+      const target = btn.dataset.bnav;
+      const isHomeFamily = target === 'home' && (viewName === 'home' || viewName === 'friends' || viewName === 'offline');
+      btn.classList.toggle('active', target === viewName || isHomeFamily);
+    });
+
+    if (viewName === 'ranks') {
+      fetchLeaderboard();
+    }
+  }
+
+  document.getElementById('btn-open-friends-section').onclick = () => switchLobbyView('friends');
+  document.getElementById('btn-open-offline-section').onclick = () => switchLobbyView('offline');
+
+  document.querySelectorAll('[data-nav-back]').forEach(btn => {
+    btn.onclick = () => switchLobbyView(btn.dataset.navBack);
+  });
+
+  document.querySelectorAll('.bnav-btn[data-bnav]').forEach(btn => {
+    btn.onclick = () => switchLobbyView(btn.dataset.bnav);
+  });
+
+  document.getElementById('btn-nav-shop').onclick = () => openShopModal('strikers');
+  document.getElementById('btn-nav-settings').onclick = () => openSettingsModal();
+
+  // Bot difficulty card selector
+  let selectedBotDifficulty = 'pro';
+  document.querySelectorAll('#bot-diff-selector .diff-card').forEach(card => {
+    card.onclick = () => {
+      document.querySelectorAll('#bot-diff-selector .diff-card').forEach(c => c.classList.remove('active'));
+      card.classList.add('active');
+      selectedBotDifficulty = card.dataset.diff;
+    };
+  });
+
+  // ==========================================
+  // 1. IN-GAME MODAL, INVITE & TOAST SYSTEM
   // ==========================================
   let floatingToastTimer = null;
 
@@ -70,7 +227,7 @@
   };
 
   // ==========================================
-  // 1. STRONG PBKDF2 AUTH & CLOUD DATABASE
+  // 2. STRONG PBKDF2 AUTH & CLOUD DATABASE
   // ==========================================
   let profile = {
     isGuest: true,
@@ -83,7 +240,9 @@
     wins: 0,
     matches: 0,
     unlocked: ['ivory'],
-    equipped: 'ivory'
+    equipped: 'ivory',
+    unlockedPucks: ['classic_wood'],
+    equippedPuck: 'classic_wood'
   };
 
   function getPlayerKey(name) {
@@ -147,6 +306,9 @@
     const level = Math.floor(profile.xp / 300) + 1;
     document.getElementById('ui-level').textContent = level;
     document.getElementById('ui-coins').textContent = profile.coins;
+    const shopCoins = document.getElementById('shop-coins-display');
+    if (shopCoins) shopCoins.textContent = profile.coins;
+
     document.getElementById('ui-player-tag').textContent = profile.displayName;
     document.getElementById('ui-account-type').textContent = profile.isGuest
       ? 'Guest Mode (Local Only)'
@@ -184,6 +346,8 @@
           matches: profile.matches || 0,
           unlocked: profile.unlocked,
           equipped: profile.equipped,
+          unlockedPucks: profile.unlockedPucks,
+          equippedPuck: profile.equippedPuck,
           updatedAt: Date.now()
         })
       });
@@ -211,7 +375,7 @@
       const sorted = Object.values(all)
         .filter(p => p && p.displayName)
         .sort((a, b) => (b.xp || 0) - (a.xp || 0))
-        .slice(0, 10);
+        .slice(0, 15);
 
       const myKey = profile.isGuest ? '' : getPlayerKey(profile.displayName);
       list.innerHTML = sorted.map((p, idx) => {
@@ -231,11 +395,12 @@
 
   function enterLobby() {
     updateAccountUI();
-    renderArmory();
     fetchLeaderboard();
+    switchLobbyView('home');
     showScreen('menu');
   }
 
+  // Auth Screen Listeners
   let currentAuthTab = 'signin';
   const authErrorBox = document.getElementById('auth-error');
   const passInput = document.getElementById('auth-password');
@@ -307,7 +472,7 @@
       const rawUser = document.getElementById('auth-username').value.trim();
       const confirmPass = document.getElementById('auth-confirm').value;
 
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return showAuthError('Enter a valid email address.');
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return showAuthError('Enter a valid Gmail/email address.');
       if (!/^[a-zA-Z0-9_-]{3,16}$/.test(rawUser)) return showAuthError('Player Tag must be 3–16 characters.');
       if (!evaluatePasswordStrength(rawPass).valid) return showAuthError('Use 8+ chars with upper, lower, number & symbol.');
       if (rawPass !== confirmPass) return showAuthError('Passwords do not match.');
@@ -325,7 +490,7 @@
           return showAuthError('That Player Tag is already registered.');
         }
         if (Object.values(allPlayers).some(p => p && p.email && p.email.toLowerCase() === email)) {
-          return showAuthError('Email already registered. Switch to SIGN IN.');
+          return showAuthError('Gmail/Email already registered. Switch to SIGN IN.');
         }
 
         const salt = generateSaltHex();
@@ -342,7 +507,9 @@
           wins: 0,
           matches: 0,
           unlocked: ['ivory'],
-          equipped: 'ivory'
+          equipped: 'ivory',
+          unlockedPucks: ['classic_wood'],
+          equippedPuck: 'classic_wood'
         };
 
         await saveProfile();
@@ -395,7 +562,9 @@
           wins: account.wins || 0,
           matches: account.matches || 0,
           unlocked: Array.isArray(account.unlocked) ? account.unlocked : ['ivory'],
-          equipped: account.equipped || 'ivory'
+          equipped: account.equipped || 'ivory',
+          unlockedPucks: Array.isArray(account.unlockedPucks) ? account.unlockedPucks : ['classic_wood'],
+          equippedPuck: account.equippedPuck || 'classic_wood'
         };
 
         localStorage.setItem('carrom_pro_session', JSON.stringify({
@@ -417,7 +586,12 @@
     window.sfx.init();
     const savedGuest = JSON.parse(localStorage.getItem('carrom_pro_guest') || 'null');
     if (savedGuest && typeof savedGuest.coins === 'number') {
-      profile = { ...savedGuest, isGuest: true };
+      profile = {
+        unlockedPucks: ['classic_wood'],
+        equippedPuck: 'classic_wood',
+        ...savedGuest,
+        isGuest: true
+      };
     } else {
       const guestNum = Math.floor(100 + Math.random() * 899);
       profile = {
@@ -431,7 +605,9 @@
         wins: 0,
         matches: 0,
         unlocked: ['ivory'],
-        equipped: 'ivory'
+        equipped: 'ivory',
+        unlockedPucks: ['classic_wood'],
+        equippedPuck: 'classic_wood'
       };
       localStorage.setItem('carrom_pro_guest', JSON.stringify(profile));
     }
@@ -439,13 +615,16 @@
     enterLobby();
   };
 
-  document.getElementById('btn-logout').onclick = () => {
+  function performLogout() {
     localStorage.removeItem('carrom_pro_session');
-    cleanupRoom();
+    cleanupRoom(true);
+    document.getElementById('settings-modal').classList.add('hidden');
+    document.getElementById('shop-modal').classList.add('hidden');
     clearAuthError();
     passInput.value = '';
     showScreen('auth');
-  };
+    showFloatingToast('Signed out');
+  }
 
   async function tryRestoreSavedSession() {
     const saved = JSON.parse(localStorage.getItem('carrom_pro_session') || 'null');
@@ -466,7 +645,9 @@
           wins: data.wins || 0,
           matches: data.matches || 0,
           unlocked: Array.isArray(data.unlocked) ? data.unlocked : ['ivory'],
-          equipped: data.equipped || 'ivory'
+          equipped: data.equipped || 'ivory',
+          unlockedPucks: Array.isArray(data.unlockedPucks) ? data.unlockedPucks : ['classic_wood'],
+          equippedPuck: data.equippedPuck || 'classic_wood'
         };
         setDbStatus('☁️ CLOUD SYNCED', true);
         return true;
@@ -476,7 +657,310 @@
   }
 
   // ==========================================
-  // 2. REALTIME SSE STREAMING + ORDERED EVENTS MULTIPLAYER
+  // 3. SHOP SYSTEM (ALL STRIKER & PUCK CUSTOMIZATION)
+  // ==========================================
+  let currentShopTab = 'strikers';
+
+  function getActiveStrikerObj(id) {
+    return STRIKERS.find(s => s.id === id) || STRIKERS[0];
+  }
+
+  function getActivePuckSetObj() {
+    return PUCK_SETS.find(p => p.id === profile.equippedPuck) || PUCK_SETS[0];
+  }
+
+  function openShopModal(defaultTab = 'strikers') {
+    window.sfx.init();
+    currentShopTab = defaultTab;
+    document.querySelectorAll('.shop-tab').forEach(t => {
+      t.classList.toggle('active', t.dataset.shopTab === currentShopTab);
+    });
+    document.getElementById('shop-coins-display').textContent = profile.coins;
+    renderShopItems();
+    document.getElementById('shop-modal').classList.remove('hidden');
+  }
+
+  function renderShopItems() {
+    const grid = document.getElementById('shop-items-grid');
+    document.getElementById('shop-coins-display').textContent = profile.coins;
+    grid.innerHTML = '';
+
+    if (currentShopTab === 'strikers') {
+      STRIKERS.forEach(s => {
+        const unlocked = profile.unlocked.includes(s.id);
+        const equipped = profile.equipped === s.id;
+        const card = document.createElement('div');
+        card.className = `shop-item-card ${equipped ? 'equipped' : ''}`;
+        card.innerHTML = `
+          <div>
+            <div class="striker-preview" style="background:${s.color}; border-color:${s.rim}; box-shadow:0 0 16px ${s.trail}"></div>
+            <h4 style="margin-top:8px">${s.name}</h4>
+            <div class="shop-item-perk">${s.perk}</div>
+          </div>
+          <div>
+            <div class="stat-bar-row">
+              <span>AIM LENGTH (${s.aimRange}px)</span>
+              <div class="stat-track"><div class="stat-fill" style="width:${s.aimPct}%"></div></div>
+            </div>
+            <div class="stat-bar-row" style="margin-top:5px">
+              <span>STRIKE FORCE</span>
+              <div class="stat-track"><div class="stat-fill" style="width:${s.powerPct}%"></div></div>
+            </div>
+          </div>
+          <button type="button" class="shop-action-btn ${equipped ? 'is-equipped' : unlocked ? 'is-select' : 'is-buy'}">
+            ${equipped ? '✓ EQUIPPED' : unlocked ? 'EQUIP STRIKER' : `BUY • 🪙 ${s.cost}`}
+          </button>
+        `;
+
+        card.querySelector('button').onclick = () => {
+          window.sfx.init();
+          if (unlocked) {
+            profile.equipped = s.id;
+            if (state.striker && (state.mode !== 'online' || state.myRole === 1)) {
+              state.p1Striker = s.id;
+              if (state.turn === 1) state.striker.skin = s;
+            } else if (state.striker && state.mode === 'online' && state.myRole === 2) {
+              state.p2Striker = s.id;
+              if (state.turn === 2) state.striker.skin = s;
+            }
+            saveProfile();
+            renderShopItems();
+            showFloatingToast(`Equipped ${s.name} (${s.aimRange}px Aim)`);
+          } else if (profile.coins >= s.cost) {
+            profile.coins -= s.cost;
+            profile.unlocked.push(s.id);
+            profile.equipped = s.id;
+            if (state.striker) {
+              if (state.mode === 'online' && state.myRole === 2) {
+                state.p2Striker = s.id;
+                if (state.turn === 2) state.striker.skin = s;
+              } else {
+                state.p1Striker = s.id;
+                if (state.turn === 1) state.striker.skin = s;
+              }
+            }
+            saveProfile();
+            renderShopItems();
+            window.sfx.playPocket(true);
+            showFloatingToast(`Unlocked & Equipped ${s.name}!`);
+          } else {
+            showGameAlert(
+              'INSUFFICIENT COINS',
+              `You need ${s.cost - profile.coins} more coins to unlock ${s.name}. Win matches to earn more!`,
+              '🪙'
+            );
+          }
+        };
+
+        grid.appendChild(card);
+      });
+    } else {
+      PUCK_SETS.forEach(p => {
+        const unlocked = profile.unlockedPucks.includes(p.id);
+        const equipped = profile.equippedPuck === p.id;
+        const card = document.createElement('div');
+        card.className = `shop-item-card ${equipped ? 'equipped' : ''}`;
+        card.innerHTML = `
+          <div>
+            <div class="puck-trio-preview">
+              <div class="mini-puck-dot" style="background:radial-gradient(circle at 30% 30%, ${p.whiteTop}, ${p.whiteBot})"></div>
+              <div class="mini-puck-dot" style="background:radial-gradient(circle at 30% 30%, ${p.queenTop}, ${p.queenBot}); border-color:#fde047"></div>
+              <div class="mini-puck-dot" style="background:radial-gradient(circle at 30% 30%, ${p.blackTop}, ${p.blackBot})"></div>
+            </div>
+            <h4 style="margin-top:8px">${p.name}</h4>
+            <div class="shop-item-perk">${p.perk}</div>
+          </div>
+          <button type="button" class="shop-action-btn ${equipped ? 'is-equipped' : unlocked ? 'is-select' : 'is-buy'}">
+            ${equipped ? '✓ EQUIPPED' : unlocked ? 'EQUIP PUCKS' : `BUY • 🪙 ${p.cost}`}
+          </button>
+        `;
+
+        card.querySelector('button').onclick = () => {
+          window.sfx.init();
+          if (unlocked) {
+            profile.equippedPuck = p.id;
+            saveProfile();
+            renderShopItems();
+            showFloatingToast(`Equipped ${p.name} Pucks`);
+          } else if (profile.coins >= p.cost) {
+            profile.coins -= p.cost;
+            profile.unlockedPucks.push(p.id);
+            profile.equippedPuck = p.id;
+            saveProfile();
+            renderShopItems();
+            window.sfx.playPocket(true);
+            showFloatingToast(`Unlocked & Equipped ${p.name} Pucks!`);
+          } else {
+            showGameAlert(
+              'INSUFFICIENT COINS',
+              `You need ${p.cost - profile.coins} more coins to unlock ${p.name}.`,
+              '🪙'
+            );
+          }
+        };
+
+        grid.appendChild(card);
+      });
+    }
+  }
+
+  document.querySelectorAll('.shop-tab').forEach(tab => {
+    tab.onclick = () => {
+      document.querySelectorAll('.shop-tab').forEach(t => t.classList.remove('active'));
+      tab.classList.add('active');
+      currentShopTab = tab.dataset.shopTab;
+      renderShopItems();
+    };
+  });
+
+  document.getElementById('btn-open-shop-game').onclick = () => openShopModal('strikers');
+  document.getElementById('btn-close-shop').onclick = () => {
+    document.getElementById('shop-modal').classList.add('hidden');
+  };
+
+  // ==========================================
+  // 4. SETTINGS MODAL (SOUND, GMAIL LINK, CREDITS, LOGOUT, DELETE)
+  // ==========================================
+  function openSettingsModal() {
+    window.sfx.init();
+    const soundBtn = document.getElementById('btn-setting-sound');
+    soundBtn.textContent = window.sfx.enabled ? 'ON' : 'OFF';
+    soundBtn.className = `toggle-pill ${window.sfx.enabled ? 'on' : 'off'}`;
+
+    const gmailStatus = document.getElementById('setting-gmail-status');
+    const guestConnectForm = document.getElementById('guest-connect-form');
+    if (profile.isGuest) {
+      gmailStatus.textContent = 'Guest Mode — Link Gmail to save coins & pucks in the cloud';
+      guestConnectForm.classList.remove('hidden');
+    } else {
+      gmailStatus.textContent = `Connected: ${profile.email} (${profile.displayName})`;
+      guestConnectForm.classList.add('hidden');
+    }
+
+    document.getElementById('settings-modal').classList.remove('hidden');
+  }
+
+  document.getElementById('btn-close-settings').onclick = () => {
+    document.getElementById('settings-modal').classList.add('hidden');
+  };
+
+  document.getElementById('btn-setting-sound').onclick = (e) => {
+    const on = window.sfx.toggle();
+    e.target.textContent = on ? 'ON' : 'OFF';
+    e.target.className = `toggle-pill ${on ? 'on' : 'off'}`;
+    showFloatingToast(on ? 'Sound Effects ON' : 'Sound Effects OFF');
+  };
+
+  document.getElementById('btn-connect-gmail').onclick = async () => {
+    const email = document.getElementById('connect-gmail-input').value.trim().toLowerCase();
+    const rawUser = document.getElementById('connect-tag-input').value.trim();
+    const rawPass = document.getElementById('connect-pass-input').value;
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return showGameAlert('INVALID GMAIL', 'Please enter a valid Gmail address (e.g. name@gmail.com).', '📧');
+    }
+    if (!/^[a-zA-Z0-9_-]{3,16}$/.test(rawUser)) {
+      return showGameAlert('INVALID TAG', 'Player Tag must be 3–16 characters (letters, numbers, _ or -).', '🏷️');
+    }
+    if (!evaluatePasswordStrength(rawPass).valid) {
+      return showGameAlert('WEAK PASSWORD', 'Use 8+ chars with Uppercase, Lowercase, Number & Symbol.', '🔒');
+    }
+
+    const btn = document.getElementById('btn-connect-gmail');
+    btn.disabled = true;
+    btn.textContent = 'LINKING GMAIL...';
+
+    try {
+      const key = getPlayerKey(rawUser);
+      const allRes = await fetch(`${FIREBASE_DB_URL}/players.json`);
+      const allPlayers = allRes.ok ? (await allRes.json()) || {} : {};
+
+      if (allPlayers[key] && allPlayers[key].passwordHash) {
+        return showGameAlert('TAG TAKEN', 'That Player Tag already exists. Pick another one.', '⚠️');
+      }
+      if (Object.values(allPlayers).some(p => p && p.email && p.email.toLowerCase() === email)) {
+        return showGameAlert('GMAIL IN USE', 'This Gmail is already linked to another account.', '📧');
+      }
+
+      const salt = generateSaltHex();
+      const passHash = await derivePasswordHash(rawPass, salt);
+
+      profile = {
+        ...profile,
+        isGuest: false,
+        email,
+        displayName: rawUser,
+        salt,
+        passwordHash: passHash
+      };
+      localStorage.removeItem('carrom_pro_guest');
+      await saveProfile();
+      openSettingsModal();
+      showFloatingToast(`Connected to ${email}!`);
+    } catch (_) {
+      showGameAlert('CONNECTION ERROR', 'Could not reach cloud server. Try again.', '📡');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'LINK GMAIL & SAVE CLOUD';
+    }
+  };
+
+  document.getElementById('btn-settings-logout').onclick = performLogout;
+
+  document.getElementById('btn-settings-delete').onclick = () => {
+    document.getElementById('delete-confirm-msg').textContent = profile.isGuest
+      ? 'This will erase your local Guest progress, coins, and unlocked items.'
+      : `This will permanently delete ${profile.displayName} (${profile.email}) and all cloud progress.`;
+    document.getElementById('delete-confirm-modal').classList.remove('hidden');
+  };
+
+  document.getElementById('btn-confirm-delete-no').onclick = () => {
+    document.getElementById('delete-confirm-modal').classList.add('hidden');
+  };
+
+  document.getElementById('btn-confirm-delete-yes').onclick = async () => {
+    const delBtn = document.getElementById('btn-confirm-delete-yes');
+    delBtn.disabled = true;
+    delBtn.textContent = 'DELETING...';
+
+    try {
+      if (!profile.isGuest) {
+        const key = getPlayerKey(profile.displayName);
+        await fetch(`${FIREBASE_DB_URL}/players/${key}.json`, { method: 'DELETE' }).catch(() => {});
+      }
+      localStorage.removeItem('carrom_pro_session');
+      localStorage.removeItem('carrom_pro_guest');
+      cleanupRoom(true);
+
+      profile = {
+        isGuest: true,
+        email: '',
+        displayName: 'Guest',
+        salt: '',
+        passwordHash: '',
+        coins: 500,
+        xp: 0,
+        wins: 0,
+        matches: 0,
+        unlocked: ['ivory'],
+        equipped: 'ivory',
+        unlockedPucks: ['classic_wood'],
+        equippedPuck: 'classic_wood'
+      };
+
+      document.getElementById('delete-confirm-modal').classList.add('hidden');
+      document.getElementById('settings-modal').classList.add('hidden');
+      passInput.value = '';
+      showScreen('auth');
+      showFloatingToast('Account permanently deleted');
+    } finally {
+      delBtn.disabled = false;
+      delBtn.textContent = 'YES, DELETE';
+    }
+  };
+
+  // ==========================================
+  // 5. REALTIME SSE STREAMING + ORDERED EVENTS MULTIPLAYER
   // ==========================================
   let activeRoomCode = null;
   let isRoomHost = false;
@@ -554,7 +1038,6 @@
   function handleRoomSnapshot(room) {
     if (!activeRoomCode) return;
 
-    // Room was deleted / declined / opponent exited
     if (!room) {
       const wasInGame = screens.game.classList.contains('active');
       const wasWaitingInvite = !document.getElementById('invite-modal').classList.contains('hidden');
@@ -570,7 +1053,6 @@
 
     pendingRoomSnapshot = room;
 
-    // 1. Host receives join request -> Show Accept / Decline modal (Never auto-start!)
     if (isRoomHost && room.status === 'requested' && !screens.game.classList.contains('active')) {
       const guestTag = room.p2Name || 'A Player';
       if (invitePromptShownForGuest !== guestTag) {
@@ -585,14 +1067,12 @@
       return;
     }
 
-    // 2. Host rejected the request -> Guest gets notified cleanly
     if (!isRoomHost && room.status === 'rejected') {
       cleanupRoom(false);
       showGameAlert('REQUEST REJECTED', 'The host declined your match invitation.', '🚫');
       return;
     }
 
-    // 3. Host accepted -> Both players enter match simultaneously
     if (room.status === 'playing' && !screens.game.classList.contains('active')) {
       hideInviteModal();
       startMatch({
@@ -606,7 +1086,6 @@
       });
     }
 
-    // 4. Live Aim Sync (separate path so it never collides with shot/turn events)
     if (room.aim && room.aim.senderRole !== state.myRole && room.aim.ts > lastAimTimestamp) {
       lastAimTimestamp = room.aim.ts;
       if (state.phase === 'aim' && state.turn !== state.myRole && state.striker) {
@@ -615,7 +1094,6 @@
       }
     }
 
-    // 5. Ordered Game Events (shots, turn syncs, emotes, rematches) processed in exact order
     if (room.events) {
       const seqKeys = Object.keys(room.events)
         .map(Number)
@@ -684,7 +1162,6 @@
     lastAimTimestamp = 0;
     invitePromptShownForGuest = '';
 
-    // Instant Firebase REST Server-Sent Events Stream (zero polling lag)
     try {
       roomEventSource = new EventSource(`${FIREBASE_DB_URL}/rooms/${code}.json`);
       roomEventSource.addEventListener('put', (e) => {
@@ -708,7 +1185,6 @@
       });
     } catch (_) {}
 
-    // Lightweight 1.2s fallback sync in case a mobile carrier pauses SSE
     backupPollTimer = setInterval(async () => {
       if (!activeRoomCode) return;
       try {
@@ -718,7 +1194,6 @@
     }, 1200);
   }
 
-  // Invite Modal Buttons (Accept / Reject / Cancel)
   document.getElementById('btn-accept-invite').onclick = async () => {
     if (!activeRoomCode || !pendingRoomSnapshot) return;
     hideInviteModal();
@@ -753,7 +1228,6 @@
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ status: 'rejected' })
     }).catch(() => {});
-    // Reset room back to waiting after 1.5s so host can accept someone else
     setTimeout(async () => {
       if (!activeRoomCode || !isRoomHost) return;
       await fetch(`${FIREBASE_DB_URL}/rooms/${activeRoomCode}.json`, {
@@ -771,7 +1245,7 @@
   };
 
   // ==========================================
-  // 3. CANVAS & RESPONSIVE SIZING
+  // 6. CANVAS & RESPONSIVE SIZING
   // ==========================================
   const canvas = document.getElementById('carrom-canvas');
   const boardStage = document.getElementById('board-stage');
@@ -873,49 +1347,8 @@
     }, 85);
   }
 
-  function renderArmory() {
-    const grid = document.getElementById('striker-grid');
-    grid.innerHTML = '';
-    STRIKERS.forEach(s => {
-      const unlocked = profile.unlocked.includes(s.id);
-      const equipped = profile.equipped === s.id;
-      const card = document.createElement('div');
-      card.className = `striker-card ${equipped ? 'equipped' : ''}`;
-      card.innerHTML = `
-        <div class="striker-preview" style="background:${s.color}; border-color:${s.rim}; box-shadow:0 0 14px ${s.trail}"></div>
-        <strong>${s.name}</strong>
-        <span>${equipped ? 'EQUIPPED' : unlocked ? 'SELECT' : `🪙 ${s.cost}`}</span>
-      `;
-      card.onclick = () => {
-        window.sfx.init();
-        if (unlocked) {
-          profile.equipped = s.id;
-          saveProfile();
-          renderArmory();
-          showFloatingToast(`Equipped ${s.name}`);
-        } else if (profile.coins >= s.cost) {
-          profile.coins -= s.cost;
-          profile.unlocked.push(s.id);
-          profile.equipped = s.id;
-          saveProfile();
-          renderArmory();
-          window.sfx.playPocket(true);
-          showFloatingToast(`Unlocked & Equipped ${s.name}!`);
-        } else {
-          const needed = s.cost - profile.coins;
-          showGameAlert(
-            'INSUFFICIENT COINS',
-            `You need ${needed} more coins to unlock ${s.name}. Win matches in the arena to earn more!`,
-            '🪙'
-          );
-        }
-      };
-      grid.appendChild(card);
-    });
-  }
-
   // ==========================================
-  // 4. CARROM PHYSICS & RULES ENGINE
+  // 7. CARROM PHYSICS & RULES ENGINE
   // ==========================================
   function rackCoins() {
     const list = [];
@@ -973,7 +1406,7 @@
       r: STRIKER_RADIUS,
       mass: 2.35,
       pocketed: false,
-      skin: STRIKERS.find(s => s.id === strikerSkin) || STRIKERS[0]
+      skin: getActiveStrikerObj(strikerSkin)
     };
     resolveStrikerOverlap();
     syncSliderToStriker();
@@ -1176,7 +1609,6 @@
     }
   }
 
-  // Vortex Suction Pocket Drop Animation
   function spawnPocketAnimation(body, pocket) {
     const startAngle = Math.atan2(body.y - pocket.y, body.x - pocket.x);
     const startDist = Math.hypot(body.x - pocket.x, body.y - pocket.y);
@@ -1367,7 +1799,6 @@
   }
 
   function evaluateTurnEnd() {
-    // In online mode, the shooter computes the authoritative board state and broadcasts it
     if (state.mode === 'online' && state.turn !== state.myRole) {
       state.phase = 'waiting_sync';
       if (turnFailsafeTimer) clearTimeout(turnFailsafeTimer);
@@ -1648,30 +2079,31 @@
   }
 
   // ==========================================
-  // 5. COMPACT AUTHENTIC AIM & POCKET VORTEX ANIMATION
+  // 8. PER-STRIKER SCALED AIM & BOARD RENDERING
   // ==========================================
-  function traceShortSight(sx, sy, dirX, dirY, maxSightLen) {
-    let bestT = maxSightLen;
+  function traceStrikerSight(sx, sy, dirX, dirY, maxRange) {
+    let bestT = maxRange;
     let hitType = 'none';
     let hitCoin = null;
+    let wallNormal = { x: 0, y: 0 };
 
     const minBound = PLAY_MIN + STRIKER_RADIUS;
     const maxBound = PLAY_MAX - STRIKER_RADIUS;
 
     if (dirX > 0.0001) {
       const t = (maxBound - sx) / dirX;
-      if (t > 0 && t < bestT) { bestT = t; hitType = 'wall'; }
+      if (t > 0 && t < bestT) { bestT = t; hitType = 'wall'; wallNormal = { x: -1, y: 0 }; }
     } else if (dirX < -0.0001) {
       const t = (minBound - sx) / dirX;
-      if (t > 0 && t < bestT) { bestT = t; hitType = 'wall'; }
+      if (t > 0 && t < bestT) { bestT = t; hitType = 'wall'; wallNormal = { x: 1, y: 0 }; }
     }
 
     if (dirY > 0.0001) {
       const t = (maxBound - sy) / dirY;
-      if (t > 0 && t < bestT) { bestT = t; hitType = 'wall'; }
+      if (t > 0 && t < bestT) { bestT = t; hitType = 'wall'; wallNormal = { x: 0, y: -1 }; }
     } else if (dirY < -0.0001) {
       const t = (minBound - sy) / dirY;
-      if (t > 0 && t < bestT) { bestT = t; hitType = 'wall'; }
+      if (t > 0 && t < bestT) { bestT = t; hitType = 'wall'; wallNormal = { x: 0, y: 1 }; }
     }
 
     for (const c of state.coins) {
@@ -1697,11 +2129,12 @@
       endY: sy + dirY * bestT,
       dist: bestT,
       hitType,
-      hitCoin
+      hitCoin,
+      wallNormal
     };
   }
 
-  function drawAuthenticCompactAim(striker, dragPt, nowMs) {
+  function drawStrikerScaledAim(striker, dragPt, nowMs) {
     const dx = striker.x - dragPt.x;
     const dy = striker.y - dragPt.y;
     const pull = Math.min(MAX_PULL, Math.hypot(dx, dy));
@@ -1712,14 +2145,15 @@
     const dirY = Math.sin(angle);
     const powerRatio = pull / MAX_PULL;
 
-    // Warm authentic Carrom Pool palette (Amber -> Gold -> Crimson at full power)
-    const accent = powerRatio < 0.5 ? '#fde047' : powerRatio < 0.85 ? '#f59e0b' : '#fb7185';
-    const maxSightLen = 65 + powerRatio * 95; // Compact 65px–160px authentic sight (not full-board laser)
-    const sight = traceShortSight(striker.x, striker.y, dirX, dirY, maxSightLen);
+    const skin = striker.skin || STRIKERS[0];
+    const baseRange = skin.aimRange || 260;
+    const effectiveRange = baseRange * (0.45 + 0.55 * powerRatio);
+    const sightColor = powerRatio > 0.88 ? '#fb7185' : skin.sightColor;
+
+    const sight = traceStrikerSight(striker.x, striker.y, dirX, dirY, effectiveRange);
 
     ctx.save();
 
-    // 1. Slingshot pull-back tension band & thumb handle
     const pullX = striker.x - dirX * pull;
     const pullY = striker.y - dirY * pull;
 
@@ -1731,9 +2165,8 @@
     ctx.lineTo(striker.x + dirY * 14, striker.y - dirX * 14);
     ctx.stroke();
 
-    // Pull handle circle with animated pulse
     const handlePulse = 7 + powerRatio * 4 + Math.sin(nowMs * 0.015) * 1.2;
-    ctx.fillStyle = accent;
+    ctx.fillStyle = sightColor;
     ctx.beginPath();
     ctx.arc(pullX, pullY, handlePulse, 0, Math.PI * 2);
     ctx.fill();
@@ -1741,90 +2174,93 @@
     ctx.lineWidth = 2;
     ctx.stroke();
 
-    // 2. Rotating power gauge ring around striker
     ctx.strokeStyle = 'rgba(15, 23, 42, 0.45)';
     ctx.lineWidth = 4;
     ctx.beginPath();
     ctx.arc(striker.x, striker.y, striker.r + 9, 0, Math.PI * 2);
     ctx.stroke();
 
-    ctx.strokeStyle = accent;
+    ctx.strokeStyle = sightColor;
     ctx.lineWidth = 4;
     ctx.lineCap = 'round';
     ctx.beginPath();
     ctx.arc(striker.x, striker.y, striker.r + 9, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * powerRatio);
     ctx.stroke();
 
-    // Subtle rotating inner ticks
-    const tickRot = nowMs * 0.003;
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
-    ctx.lineWidth = 1.6;
-    ctx.setLineDash([3, 9]);
-    ctx.beginPath();
-    ctx.arc(striker.x, striker.y, striker.r + 14, tickRot, tickRot + Math.PI * 2);
-    ctx.stroke();
-    ctx.setLineDash([]);
-
-    // 3. Short tapered aim line with animated marching pearls
     const startX = striker.x + dirX * (striker.r + 6);
     const startY = striker.y + dirY * (striker.r + 6);
     const lineLen = Math.hypot(sight.endX - startX, sight.endY - startY);
 
     if (lineLen > 6) {
       const grad = ctx.createLinearGradient(startX, startY, sight.endX, sight.endY);
-      grad.addColorStop(0, accent);
-      grad.addColorStop(1, 'rgba(255, 255, 255, 0.12)');
+      grad.addColorStop(0, sightColor);
+      grad.addColorStop(1, 'rgba(255, 255, 255, 0.18)');
 
       ctx.strokeStyle = grad;
-      ctx.lineWidth = 3;
+      ctx.lineWidth = 3.2;
       ctx.lineCap = 'round';
       ctx.beginPath();
       ctx.moveTo(startX, startY);
       ctx.lineTo(sight.endX, sight.endY);
       ctx.stroke();
 
-      // Animated directional dots flowing smoothly along the short sight
-      const dotSpacing = 18;
-      const animShift = (nowMs * 0.07) % dotSpacing;
+      const dotSpacing = 22;
+      const animShift = (nowMs * 0.085) % dotSpacing;
       for (let d = animShift; d < lineLen; d += dotSpacing) {
         const ratio = d / lineLen;
         const px = startX + dirX * d;
         const py = startY + dirY * d;
-        ctx.fillStyle = accent;
-        ctx.globalAlpha = (1 - ratio * 0.85) * 0.95;
+        ctx.fillStyle = sightColor;
+        ctx.globalAlpha = (1 - ratio * 0.78) * 0.95;
         ctx.beginPath();
-        ctx.arc(px, py, 3.2 * (1 - ratio * 0.45), 0, Math.PI * 2);
+        ctx.arc(px, py, 3.4 * (1 - ratio * 0.4), 0, Math.PI * 2);
         ctx.fill();
       }
       ctx.globalAlpha = 1;
     }
 
-    // 4. Compact tip / ghost contact indicator if within short sight range
     if (sight.hitType === 'coin' && sight.hitCoin) {
       ctx.strokeStyle = '#10b981';
-      ctx.lineWidth = 2.2;
+      ctx.lineWidth = 2.4;
       ctx.beginPath();
-      ctx.arc(sight.endX, sight.endY, STRIKER_RADIUS * 0.92, 0, Math.PI * 2);
+      ctx.arc(sight.endX, sight.endY, STRIKER_RADIUS * 0.94, 0, Math.PI * 2);
       ctx.stroke();
 
-      // Short 26px directional kick arrow on the target coin
       const impDx = sight.hitCoin.x - sight.endX;
       const impDy = sight.hitCoin.y - sight.endY;
       const impDist = Math.hypot(impDx, impDy) || 1;
       const nx = impDx / impDist;
       const ny = impDy / impDist;
+      const kickLen = 42 + powerRatio * 68;
 
       ctx.strokeStyle = '#34d399';
-      ctx.lineWidth = 2.5;
+      ctx.lineWidth = 2.8;
+      ctx.setLineDash([6, 5]);
+      ctx.lineDashOffset = -nowMs * 0.09;
       ctx.beginPath();
       ctx.moveTo(sight.hitCoin.x + nx * sight.hitCoin.r, sight.hitCoin.y + ny * sight.hitCoin.r);
-      ctx.lineTo(sight.hitCoin.x + nx * (sight.hitCoin.r + 24), sight.hitCoin.y + ny * (sight.hitCoin.r + 24));
+      ctx.lineTo(sight.hitCoin.x + nx * (sight.hitCoin.r + kickLen), sight.hitCoin.y + ny * (sight.hitCoin.r + kickLen));
       ctx.stroke();
-    } else {
-      // Crisp arrowhead tip at end of short sight
-      ctx.fillStyle = accent;
+      ctx.setLineDash([]);
+    } else if (sight.hitType === 'wall' && skin.bouncePreview) {
+      const dot = dirX * sight.wallNormal.x + dirY * sight.wallNormal.y;
+      const refX = dirX - 2 * dot * sight.wallNormal.x;
+      const refY = dirY - 2 * dot * sight.wallNormal.y;
+      const bankLen = 95 + powerRatio * 80;
+
+      ctx.strokeStyle = sightColor;
+      ctx.lineWidth = 2.4;
+      ctx.setLineDash([6, 6]);
+      ctx.lineDashOffset = -nowMs * 0.09;
       ctx.beginPath();
-      ctx.arc(sight.endX, sight.endY, 3.5, 0, Math.PI * 2);
+      ctx.moveTo(sight.endX, sight.endY);
+      ctx.lineTo(sight.endX + refX * bankLen, sight.endY + refY * bankLen);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    } else {
+      ctx.fillStyle = sightColor;
+      ctx.beginPath();
+      ctx.arc(sight.endX, sight.endY, 4, 0, Math.PI * 2);
       ctx.fill();
     }
 
@@ -1842,14 +2278,12 @@
 
       const ease = 1 - Math.pow(1 - a.progress, 2);
       const curDist = a.dist * (1 - ease);
-      const curAngle = a.angle + a.progress * 5.2; // Spiral swirl into the pocket
+      const curAngle = a.angle + a.progress * 5.2;
       const curX = a.pocketX + Math.cos(curAngle) * curDist;
       const curY = a.pocketY + Math.sin(curAngle) * curDist;
       const curScale = Math.max(0.15, 1 - ease * 0.85);
 
       ctx.save();
-
-      // Expanding glowing shockwave ring around pocket rim
       ctx.strokeStyle = a.ringColor;
       ctx.globalAlpha = (1 - a.progress) * 0.85;
       ctx.lineWidth = 3.5 * (1 - a.progress * 0.5);
@@ -1857,7 +2291,6 @@
       ctx.arc(a.pocketX, a.pocketY, POCKET_RADIUS * (0.7 + ease * 0.85), 0, Math.PI * 2);
       ctx.stroke();
 
-      // Shrinking spinning disc dropping into the pocket hole
       ctx.globalAlpha = 1 - a.progress * 0.7;
       if (a.type === 'striker' && a.skin) {
         ctx.fillStyle = a.skin.color;
@@ -1867,12 +2300,10 @@
       } else {
         drawDisc(curX, curY, a.r * curScale, a.type);
       }
-
       ctx.restore();
     }
   }
 
-  // Fixed-timestep physics accumulator so board speed is identical on 60Hz, 90Hz & 120Hz screens
   let lastFrameMs = 0;
   let physicsAccumulator = 0;
   const FIXED_STEP_MS = 1000 / 60;
@@ -1890,7 +2321,6 @@
       ctx.translate(-CENTER, -CENTER);
     }
 
-    // Frame
     const frameGrad = ctx.createLinearGradient(0, 0, BOARD_SIZE, BOARD_SIZE);
     frameGrad.addColorStop(0, '#3b1d0e');
     frameGrad.addColorStop(0.5, '#5c2d16');
@@ -1902,14 +2332,12 @@
     ctx.lineWidth = 3;
     ctx.strokeRect(FRAME_WIDTH - 4, FRAME_WIDTH - 4, BOARD_SIZE - (FRAME_WIDTH - 4) * 2, BOARD_SIZE - (FRAME_WIDTH - 4) * 2);
 
-    // Playing Surface
     const woodGrad = ctx.createRadialGradient(CENTER, CENTER, 40, CENTER, CENTER, 460);
     woodGrad.addColorStop(0, '#f7e3be');
     woodGrad.addColorStop(1, '#e2be87');
     ctx.fillStyle = woodGrad;
     ctx.fillRect(PLAY_MIN, PLAY_MIN, PLAY_MAX - PLAY_MIN, PLAY_MAX - PLAY_MIN);
 
-    // Center Markings
     ctx.strokeStyle = '#991b1b';
     ctx.lineWidth = 2.5;
     ctx.beginPath();
@@ -1922,7 +2350,6 @@
     ctx.arc(CENTER, CENTER, COIN_RADIUS * 5.2, 0, Math.PI * 2);
     ctx.stroke();
 
-    // Diagonal Foul Lines
     ctx.strokeStyle = 'rgba(30, 41, 59, 0.55)';
     ctx.lineWidth = 2;
     [
@@ -1937,7 +2364,6 @@
       ctx.stroke();
     });
 
-    // Baselines
     [BASELINE_Y_TOP, BASELINE_Y_BOTTOM].forEach(by => {
       ctx.strokeStyle = '#1e293b';
       ctx.lineWidth = 2;
@@ -1957,7 +2383,6 @@
       });
     });
 
-    // Pockets
     POCKETS.forEach(p => {
       ctx.fillStyle = '#090d16';
       ctx.beginPath();
@@ -1968,16 +2393,13 @@
       ctx.stroke();
     });
 
-    // Pocket Vortex Drop Animations
     drawPocketAnimations();
 
-    // Active Coins
     for (const c of state.coins) {
       if (c.pocketed) continue;
       drawDisc(c.x, c.y, c.r, c.type);
     }
 
-    // Ready-to-Aim Striker Halo
     if (state.striker && !state.striker.pocketed && isMyInputAllowed() && state.interactionMode !== 'aim') {
       const idlePulse = 4 + Math.sin(nowMs * 0.006) * 2.5;
       ctx.strokeStyle = 'rgba(34, 211, 238, 0.72)';
@@ -1987,13 +2409,11 @@
       ctx.stroke();
     }
 
-    // Compact Authentic Aim Sight
     const activeDrag = state.interactionMode === 'aim' && state.dragCurrent ? state.dragCurrent : state.remoteAim;
     if (state.striker && !state.striker.pocketed && activeDrag) {
-      drawAuthenticCompactAim(state.striker, activeDrag, nowMs);
+      drawStrikerScaledAim(state.striker, activeDrag, nowMs);
     }
 
-    // Striker
     if (state.striker && !state.striker.pocketed) {
       const s = state.striker;
       ctx.save();
@@ -2017,7 +2437,6 @@
       ctx.restore();
     }
 
-    // Particles
     for (let i = state.particles.length - 1; i >= 0; i--) {
       const p = state.particles[i];
       p.x += p.vx;
@@ -2037,7 +2456,6 @@
 
     ctx.restore();
 
-    // Upright Floating Callouts
     for (let i = state.floatingTexts.length - 1; i >= 0; i--) {
       const ft = state.floatingTexts[i];
       ft.y -= 1.1;
@@ -2061,6 +2479,7 @@
   }
 
   function drawDisc(x, y, r, type) {
+    const pSet = getActivePuckSetObj();
     ctx.save();
     ctx.shadowColor = 'rgba(0,0,0,0.38)';
     ctx.shadowBlur = 6;
@@ -2068,14 +2487,14 @@
 
     const grad = ctx.createRadialGradient(x - 5, y - 5, 2, x, y, r);
     if (type === 'white') {
-      grad.addColorStop(0, '#ffffff');
-      grad.addColorStop(1, '#cbd5e1');
+      grad.addColorStop(0, pSet.whiteTop);
+      grad.addColorStop(1, pSet.whiteBot);
     } else if (type === 'black') {
-      grad.addColorStop(0, '#475569');
-      grad.addColorStop(1, '#0f172a');
+      grad.addColorStop(0, pSet.blackTop);
+      grad.addColorStop(1, pSet.blackBot);
     } else {
-      grad.addColorStop(0, '#fb7185');
-      grad.addColorStop(1, '#be123c');
+      grad.addColorStop(0, pSet.queenTop);
+      grad.addColorStop(1, pSet.queenBot);
     }
 
     ctx.fillStyle = grad;
@@ -2083,7 +2502,7 @@
     ctx.arc(x, y, r, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.strokeStyle = type === 'queen' ? '#fde047' : 'rgba(255,255,255,0.28)';
+    ctx.strokeStyle = type === 'queen' ? '#fde047' : pSet.ring;
     ctx.lineWidth = 1.6;
     ctx.beginPath();
     ctx.arc(x, y, r * 0.62, 0, Math.PI * 2);
@@ -2113,7 +2532,7 @@
   }
 
   // ==========================================
-  // 6. LOBBY & ONLINE ROOM LISTENERS
+  // 9. LOBBY & ONLINE ROOM LISTENERS
   // ==========================================
   document.getElementById('btn-refresh-lb').onclick = () => {
     fetchLeaderboard();
@@ -2130,16 +2549,11 @@
   });
 
   document.getElementById('btn-play-bot').onclick = () => {
-    const diff = document.getElementById('bot-difficulty').value;
-    startMatch({ mode: 'bot', ruleset: selectedRuleset, difficulty: diff, p1Name: profile.displayName });
+    startMatch({ mode: 'bot', ruleset: selectedRuleset, difficulty: selectedBotDifficulty, p1Name: profile.displayName });
   };
 
   document.getElementById('btn-play-local').onclick = () => {
     startMatch({ mode: 'local', ruleset: selectedRuleset, p1Name: profile.displayName, p2Name: 'Player 2' });
-  };
-
-  document.getElementById('btn-open-online').onclick = () => {
-    document.getElementById('online-drawer').classList.toggle('hidden');
   };
 
   document.getElementById('btn-create-room').onclick = async () => {
@@ -2212,7 +2626,6 @@
         );
       }
 
-      // Send challenge request instead of auto-starting
       await fetch(`${FIREBASE_DB_URL}/rooms/${rawCode}.json`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
@@ -2252,15 +2665,10 @@
     };
   });
 
-  document.getElementById('btn-sound').onclick = (e) => {
-    const on = window.sfx.toggle();
-    e.target.textContent = on ? '🔊' : '🔇';
-    showFloatingToast(on ? 'Audio Enabled' : 'Audio Muted');
-  };
-
   document.getElementById('btn-quit-match').onclick = () => {
     if (state.blitzTimerId) clearInterval(state.blitzTimerId);
     if (state.mode === 'online') cleanupRoom(true);
+    switchLobbyView('home');
     showScreen('menu');
   };
 
@@ -2281,6 +2689,7 @@
   document.getElementById('btn-back-lobby').onclick = () => {
     document.getElementById('gameover-modal').classList.add('hidden');
     if (state.mode === 'online') cleanupRoom(true);
+    switchLobbyView('home');
     showScreen('menu');
   };
 

@@ -29,7 +29,7 @@
     <div class="auth-wrapper">
       <div class="glass-card auth-card">
         <div class="auth-logo">♛ CARROM <span>PRO</span></div>
-        <p class="auth-tagline">Encrypted cloud profile for cross-device coins, skins & rank</p>
+        <p class="auth-tagline">Encrypted cloud profile for cross-device coins, pucks, skins & rank</p>
 
         <div class="auth-tabs">
           <button type="button" class="auth-tab active" data-auth-tab="signin">SIGN IN</button>
@@ -38,14 +38,14 @@
 
         <form id="auth-form" class="auth-form" autocomplete="off">
           <div id="group-login-id" class="input-group">
-            <label for="auth-login-id">EMAIL OR PLAYER TAG</label>
-            <input type="text" id="auth-login-id" placeholder="you@example.com or Mahtab_Pro" />
+            <label for="auth-login-id">GMAIL / EMAIL OR PLAYER TAG</label>
+            <input type="text" id="auth-login-id" placeholder="you@gmail.com or Mahtab_Pro" />
           </div>
 
           <div id="group-reg-fields" class="reg-fields hidden">
             <div class="input-group">
-              <label for="auth-email">EMAIL ADDRESS</label>
-              <input type="email" id="auth-email" placeholder="you@example.com" />
+              <label for="auth-email">GMAIL / EMAIL ADDRESS</label>
+              <input type="email" id="auth-email" placeholder="you@gmail.com" />
             </div>
 
             <div class="input-group">
@@ -85,110 +85,210 @@
     </div>
   </div>
 
-  <!-- 3. Main Menu & Lobby -->
+  <!-- 3. Mobile-First Main Lobby Shell -->
   <div id="menu-screen" class="screen">
-    <header class="top-bar">
-      <div class="logo-mini">♛ CARROM <span>PRO</span></div>
-      <div class="wallet-badges">
-        <div id="db-sync-pill" class="badge-pill db-pill">☁️ CLOUD</div>
-        <div class="badge-pill level-pill">LVL <span id="ui-level">1</span></div>
-        <div class="badge-pill coin-pill">🪙 <span id="ui-coins">500</span></div>
-        <button type="button" id="btn-sound" class="icon-btn" title="Toggle Audio">🔊</button>
-        <button type="button" id="btn-logout" class="logout-btn" title="Sign Out">LOGOUT</button>
+    <!-- Compact Mobile Header -->
+    <header class="mobile-header">
+      <div class="brand-lockup">
+        <span class="brand-crown">♛</span>
+        <div>
+          <div class="logo-mini">CARROM <span>PRO</span></div>
+          <div id="db-sync-pill" class="sync-sub">☁️ CLOUD</div>
+        </div>
+      </div>
+
+      <div class="wallet-strip">
+        <div class="stat-chip level-chip">LVL <span id="ui-level">1</span></div>
+        <div class="stat-chip coin-chip">🪙 <span id="ui-coins">500</span></div>
       </div>
     </header>
 
-    <main class="lobby-grid">
-      <section class="glass-card hero-card">
-        <div class="profile-row">
-          <div class="account-pill">
-            <span class="acct-avatar">♛</span>
-            <div>
+    <!-- Scrollable Section Viewport -->
+    <main class="lobby-viewport">
+      <!-- SECTION A: HOME HUB (Clean Front Page) -->
+      <section id="view-home" class="lobby-view active">
+        <div class="glass-card player-banner">
+          <div class="player-id-row">
+            <div class="acct-avatar">♛</div>
+            <div class="player-text">
               <strong id="ui-player-tag">Striker_01</strong>
               <span id="ui-account-type" class="acct-sub">Verified Cloud Account</span>
             </div>
           </div>
 
-          <div class="rule-toggle">
-            <button type="button" class="mode-pill active" data-ruleset="classic">Classic ICF</button>
-            <button type="button" class="mode-pill" data-ruleset="blitz">60s Blitz</button>
+          <div class="ruleset-bar">
+            <span class="ruleset-label">RULESET</span>
+            <div class="rule-toggle">
+              <button type="button" class="mode-pill active" data-ruleset="classic">Classic ICF</button>
+              <button type="button" class="mode-pill" data-ruleset="blitz">60s Blitz</button>
+            </div>
           </div>
         </div>
 
-        <h2 class="section-heading">SELECT ARENA</h2>
-        <div class="mode-cards">
-          <button type="button" class="arena-btn primary-glow" id="btn-play-bot">
-            <div class="arena-icon">🤖</div>
-            <div class="arena-info">
-              <strong>VS PRO BOT</strong>
-              <span>Bank-shot & carom combo AI</span>
+        <div class="hub-section-title">CHOOSE GAME MODE</div>
+
+        <div class="hub-cards">
+          <!-- Category 1: Play With Friends -->
+          <button type="button" id="btn-open-friends-section" class="hub-category-card friends-card">
+            <div class="hub-card-badge">MULTIPLAYER</div>
+            <div class="hub-card-top">
+              <div class="hub-icon-box cyan-box">⚔️</div>
+              <div class="hub-card-text">
+                <h3>PLAY WITH FRIENDS</h3>
+                <p>Online Room Match & Pass & Play (2P)</p>
+              </div>
+              <span class="hub-chevron">›</span>
             </div>
-            <select id="bot-difficulty" onclick="event.stopPropagation()">
-              <option value="casual">Casual</option>
-              <option value="pro" selected>Pro</option>
-              <option value="grandmaster">Grandmaster</option>
-            </select>
+            <div class="hub-tags">
+              <span>🌐 Live Invite Room</span>
+              <span>📱 180° Pass & Play</span>
+            </div>
           </button>
 
-          <button type="button" class="arena-btn" id="btn-play-local">
-            <div class="arena-icon">⚔️</div>
-            <div class="arena-info">
-              <strong>PASS & PLAY (2P)</strong>
-              <span>Auto-flip 180° shared screen</span>
+          <!-- Category 2: Play Offline -->
+          <button type="button" id="btn-open-offline-section" class="hub-category-card offline-card">
+            <div class="hub-card-badge gold-badge">SOLO ARENA</div>
+            <div class="hub-card-top">
+              <div class="hub-icon-box gold-box">🤖</div>
+              <div class="hub-card-text">
+                <h3>PLAY OFFLINE</h3>
+                <p>Challenge Smart Bank-Shot AI Bot</p>
+              </div>
+              <span class="hub-chevron">›</span>
             </div>
-            <span class="arrow">→</span>
+            <div class="hub-tags">
+              <span>🎯 Casual • Pro • Grandmaster</span>
+            </div>
           </button>
-
-          <button type="button" class="arena-btn accent-glow" id="btn-open-online">
-            <div class="arena-icon">🌐</div>
-            <div class="arena-info">
-              <strong>ONLINE ROOM MATCH</strong>
-              <span>Challenge friends with live invite approval</span>
-            </div>
-            <span id="server-badge" class="status-tag">STREAM LIVE</span>
-          </button>
-        </div>
-
-        <!-- Online Room Drawer -->
-        <div id="online-drawer" class="online-drawer hidden">
-          <div class="drawer-tabs">
-            <button type="button" id="btn-create-room" class="action-btn gold-btn">CREATE ROOM</button>
-            <div class="join-box">
-              <input type="text" id="room-code-input" maxlength="6" placeholder="ROOM CODE" />
-              <button type="button" id="btn-join-room" class="action-btn cyan-btn">JOIN</button>
-            </div>
-          </div>
-          <div id="room-status-box" class="room-status hidden">
-            <div class="room-code-line">
-              <span>ROOM CODE: <strong id="display-room-code">------</strong></span>
-              <button type="button" id="btn-copy-code" class="mini-btn">COPY</button>
-              <button type="button" id="btn-cancel-room" class="mini-btn danger-mini">CANCEL</button>
-            </div>
-            <p id="room-wait-msg">Share this 6-letter code with your friend...</p>
-          </div>
         </div>
       </section>
 
-      <div class="right-column">
-        <section class="glass-card armory-card">
-          <div class="armory-header">
-            <h2 class="section-heading">STRIKER ARMORY</h2>
-            <span class="hint-text">Equip custom trails & skins</span>
-          </div>
-          <div id="striker-grid" class="striker-grid"></div>
-        </section>
+      <!-- SECTION B: PLAY WITH FRIENDS SUB-VIEW -->
+      <section id="view-friends" class="lobby-view hidden">
+        <div class="subview-header">
+          <button type="button" class="back-pill-btn" data-nav-back="home">← BACK</button>
+          <h2>PLAY WITH FRIENDS</h2>
+        </div>
 
-        <section class="glass-card leaderboard-card">
-          <div class="armory-header">
-            <h2 class="section-heading">TOP STRIKERS (GLOBAL DB)</h2>
-            <button type="button" id="btn-refresh-lb" class="mini-btn">REFRESH</button>
+        <!-- Option 1: Online Room Match -->
+        <div class="glass-card mode-detail-card">
+          <div class="detail-head">
+            <div class="hub-icon-box cyan-box">🌐</div>
+            <div>
+              <h3>ONLINE ROOM MATCH</h3>
+              <p>Create a private 6-letter code or join a friend</p>
+            </div>
           </div>
+
+          <div class="room-controls">
+            <button type="button" id="btn-create-room" class="action-btn gold-btn full-btn">
+              ✨ CREATE PRIVATE ROOM
+            </button>
+
+            <div class="or-divider"><span>OR JOIN WITH CODE</span></div>
+
+            <div class="join-box">
+              <input type="text" id="room-code-input" maxlength="6" placeholder="ENTER 6-DIGIT CODE" />
+              <button type="button" id="btn-join-room" class="action-btn cyan-btn">JOIN</button>
+            </div>
+          </div>
+
+          <div id="room-status-box" class="room-status hidden">
+            <div class="room-code-line">
+              <span>CODE: <strong id="display-room-code">------</strong></span>
+              <button type="button" id="btn-copy-code" class="mini-btn">COPY</button>
+              <button type="button" id="btn-cancel-room" class="mini-btn danger-mini">CANCEL</button>
+            </div>
+            <p id="room-wait-msg">Share this code with your friend...</p>
+          </div>
+        </div>
+
+        <!-- Option 2: Pass & Play (2P) -->
+        <div class="glass-card mode-detail-card">
+          <div class="detail-head">
+            <div class="hub-icon-box gold-box">📱</div>
+            <div>
+              <h3>PASS & PLAY (2P)</h3>
+              <p>Local 2-player match on one phone with auto 180° board flip every turn</p>
+            </div>
+          </div>
+          <button type="button" id="btn-play-local" class="action-btn emerald-btn full-btn">
+            ▶ START PASS & PLAY MATCH
+          </button>
+        </div>
+      </section>
+
+      <!-- SECTION C: PLAY OFFLINE SUB-VIEW -->
+      <section id="view-offline" class="lobby-view hidden">
+        <div class="subview-header">
+          <button type="button" class="back-pill-btn" data-nav-back="home">← BACK</button>
+          <h2>PLAY OFFLINE</h2>
+        </div>
+
+        <div class="glass-card mode-detail-card">
+          <div class="detail-head">
+            <div class="hub-icon-box gold-box">🤖</div>
+            <div>
+              <h3>PLAY WITH BOT</h3>
+              <p>Select AI skill level and sharpen your aim</p>
+            </div>
+          </div>
+
+          <div class="bot-diff-grid" id="bot-diff-selector">
+            <button type="button" class="diff-card" data-diff="casual">
+              <strong>CASUAL</strong>
+              <span>Relaxed aim • Great for practice</span>
+            </button>
+            <button type="button" class="diff-card active" data-diff="pro">
+              <strong>PRO</strong>
+              <span>Cut shots & cushion rebounds</span>
+            </button>
+            <button type="button" class="diff-card" data-diff="grandmaster">
+              <strong>GRANDMASTER</strong>
+              <span>Precision bank-shots & Queen cover</span>
+            </button>
+          </div>
+
+          <button type="button" id="btn-play-bot" class="action-btn gold-btn full-btn">
+            ▶ START BOT MATCH
+          </button>
+        </div>
+      </section>
+
+      <!-- SECTION D: GLOBAL LEADERBOARD VIEW -->
+      <section id="view-ranks" class="lobby-view hidden">
+        <div class="subview-header">
+          <h2>🏆 TOP STRIKERS</h2>
+          <button type="button" id="btn-refresh-lb" class="mini-btn">REFRESH</button>
+        </div>
+
+        <div class="glass-card">
           <div id="leaderboard-list" class="leaderboard-list">
-            <div class="lb-empty">Loading rankings...</div>
+            <div class="lb-empty">Loading global rankings...</div>
           </div>
-        </section>
-      </div>
+        </div>
+      </section>
     </main>
+
+    <!-- Fixed Mobile Bottom Navigation Bar -->
+    <nav class="bottom-nav">
+      <button type="button" class="bnav-btn active" data-bnav="home">
+        <span class="bnav-icon">🏠</span>
+        <span>ARENA</span>
+      </button>
+      <button type="button" class="bnav-btn" id="btn-nav-shop">
+        <span class="bnav-icon">🛒</span>
+        <span>SHOP</span>
+      </button>
+      <button type="button" class="bnav-btn" data-bnav="ranks">
+        <span class="bnav-icon">🏆</span>
+        <span>RANKS</span>
+      </button>
+      <button type="button" class="bnav-btn" id="btn-nav-settings">
+        <span class="bnav-icon">⚙️</span>
+        <span>SETTINGS</span>
+      </button>
+    </nav>
   </div>
 
   <!-- 4. Active Match Screen -->
@@ -237,7 +337,94 @@
           <button type="button" class="emote-btn" data-emote="😱">😱</button>
           <button type="button" class="emote-btn" data-emote="👑">👑</button>
         </div>
-        <button type="button" id="btn-quit-match" class="quit-btn">EXIT</button>
+        <div class="dock-right-btns">
+          <button type="button" id="btn-open-shop-game" class="shop-dock-btn">🛒 SHOP</button>
+          <button type="button" id="btn-quit-match" class="quit-btn">EXIT</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 5. In-Game Shop Modal (All Striker & Puck Customization Here) -->
+  <div id="shop-modal" class="modal-overlay hidden">
+    <div class="glass-card modal-card shop-modal-card">
+      <div class="modal-top-bar">
+        <div class="shop-title-wrap">
+          <span class="shop-icon">🛒</span>
+          <div>
+            <h3>CARROM PRO SHOP</h3>
+            <span class="shop-sub">Equip Strikers, Longer Aim & Puck Sets</span>
+          </div>
+        </div>
+        <div class="shop-wallet-right">
+          <span class="badge-pill coin-pill">🪙 <span id="shop-coins-display">500</span></span>
+          <button type="button" id="btn-close-shop" class="close-x-btn">✕</button>
+        </div>
+      </div>
+
+      <div class="shop-tabs">
+        <button type="button" class="shop-tab active" data-shop-tab="strikers">🎯 STRIKERS & AIM</button>
+        <button type="button" class="shop-tab" data-shop-tab="pucks">⚪ PUCK SETS</button>
+      </div>
+
+      <div id="shop-items-grid" class="shop-items-grid"></div>
+    </div>
+  </div>
+
+  <!-- 6. Settings Modal (Audio, Gmail Connect, Credits, Logout, Delete Account) -->
+  <div id="settings-modal" class="modal-overlay hidden">
+    <div class="glass-card modal-card settings-modal-card">
+      <div class="modal-top-bar">
+        <h3>⚙️ ARENA SETTINGS</h3>
+        <button type="button" id="btn-close-settings" class="close-x-btn">✕</button>
+      </div>
+
+      <div class="settings-body">
+        <div class="setting-row">
+          <div class="setting-info">
+            <strong>🔊 Sound & Board Effects</strong>
+            <span>Collision clacks, pocket chimes & alerts</span>
+          </div>
+          <button type="button" id="btn-setting-sound" class="toggle-pill on">ON</button>
+        </div>
+
+        <div class="setting-box">
+          <div class="setting-info">
+            <strong>📧 Gmail Cloud Connection</strong>
+            <span id="setting-gmail-status">Not connected (Guest Mode)</span>
+          </div>
+
+          <div id="guest-connect-form" class="connect-gmail-box hidden">
+            <input type="email" id="connect-gmail-input" placeholder="yourname@gmail.com" />
+            <input type="text" id="connect-tag-input" maxlength="16" placeholder="Choose Player Tag" />
+            <input type="password" id="connect-pass-input" maxlength="64" placeholder="Create Strong Password (8+ chars)" />
+            <button type="button" id="btn-connect-gmail" class="action-btn cyan-btn full-btn">LINK GMAIL & SAVE CLOUD</button>
+          </div>
+        </div>
+
+        <div class="setting-box credits-box">
+          <strong>🏆 CREDITS & ENGINE</strong>
+          <p>Designed & Engineered by <b>Muhammad Mahtab Faisal</b></p>
+          <span>Sub-Step Rigid Body Physics • Firebase Realtime SSE Sync • Web Audio Synthesizer</span>
+        </div>
+
+        <div class="settings-footer-actions">
+          <button type="button" id="btn-settings-logout" class="action-btn guest-btn full-btn">🚪 LOGOUT</button>
+          <button type="button" id="btn-settings-delete" class="action-btn rose-btn full-btn">🗑️ DELETE ACCOUNT</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Delete Account Confirmation Modal -->
+  <div id="delete-confirm-modal" class="modal-overlay hidden">
+    <div class="glass-card modal-card alert-modal-card">
+      <div class="alert-icon">🗑️</div>
+      <h3>DELETE ACCOUNT?</h3>
+      <p id="delete-confirm-msg">This will permanently erase your profile, coins, unlocked pucks, and rank from the cloud database. This cannot be undone.</p>
+      <div class="modal-btns">
+        <button type="button" id="btn-confirm-delete-yes" class="action-btn rose-btn">YES, DELETE</button>
+        <button type="button" id="btn-confirm-delete-no" class="action-btn gold-btn">CANCEL</button>
       </div>
     </div>
   </div>
@@ -259,7 +446,7 @@
     </div>
   </div>
 
-  <!-- Challenge Invitation Modal (Accept / Decline Match Request) -->
+  <!-- Challenge Invitation Modal -->
   <div id="invite-modal" class="modal-overlay hidden">
     <div class="glass-card modal-card invite-modal-card">
       <div class="invite-pulse-ring">⚔️</div>
