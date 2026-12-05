@@ -24,17 +24,18 @@
   const BASELINE_X_MAX = BOARD_SIZE - 175;
   const MAX_PULL = 145;
   const MAX_SPEED = 36;
+  const ONLINE_TURN_SECONDS = 25;
 
   const STRIKERS = [
     {
       id: 'ivory',
       name: 'Classic Ivory',
       cost: 0,
-      aimRange: 260,
-      aimPct: 45,
-      powerPct: 75,
+      aimRange: 270,
+      aimPct: 50,
+      powerPct: 78,
       bouncePreview: false,
-      perk: '260px Standard Sight',
+      perk: '270px Standard Sight',
       color: '#fef9c3',
       rim: '#ca8a04',
       sightColor: '#fde047',
@@ -44,11 +45,11 @@
       id: 'neon',
       name: 'Cyber Pulse',
       cost: 250,
-      aimRange: 390,
-      aimPct: 68,
-      powerPct: 84,
+      aimRange: 380,
+      aimPct: 70,
+      powerPct: 86,
       bouncePreview: false,
-      perk: '390px Extended Laser Sight',
+      perk: '380px Extended Laser Sight',
       color: '#06b6d4',
       rim: '#cffafe',
       sightColor: '#22d3ee',
@@ -58,11 +59,11 @@
       id: 'inferno',
       name: 'Inferno Core',
       cost: 500,
-      aimRange: 540,
+      aimRange: 500,
       aimPct: 86,
-      powerPct: 92,
+      powerPct: 93,
       bouncePreview: true,
-      perk: '540px Sight + Wall Bank Preview',
+      perk: '500px Sight + Wall Bank Preview',
       color: '#ef4444',
       rim: '#fde047',
       sightColor: '#fb923c',
@@ -72,11 +73,11 @@
       id: 'royal',
       name: 'Royal Maharaja',
       cost: 900,
-      aimRange: 760,
+      aimRange: 640,
       aimPct: 100,
       powerPct: 100,
       bouncePreview: true,
-      perk: '760px Full-Board Master Sight + Bank',
+      perk: '640px Master Sight + Bank',
       color: '#a855f7',
       rim: '#f5b942',
       sightColor: '#f5b942',
@@ -139,13 +140,44 @@
     }
   ];
 
+  function generateUniquePlayerId(seedStr = '') {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    if (seedStr) {
+      let hash = 2166136261;
+      for (let i = 0; i < seedStr.length; i++) {
+        hash ^= seedStr.charCodeAt(i);
+        hash = Math.imul(hash, 16777619);
+      }
+      let out = 'CP-';
+      let v = Math.abs(hash);
+      for (let i = 0; i < 6; i++) {
+        out += chars[v % chars.length];
+        v = Math.floor(v / chars.length) + ((i + 7) * 13);
+      }
+      return out;
+    }
+    let code = 'CP-';
+    for (let i = 0; i < 6; i++) code += chars[Math.floor(Math.random() * chars.length)];
+    return code;
+  }
+
+  function encodeEmailKey(email) {
+    return (email || '')
+      .trim()
+      .toLowerCase()
+      .replace(/\./g, ',')
+      .replace(/[@#$[\]/]/g, '_');
+  }
+
   // ==========================================
-  // 0. MOBILE LOBBY SECTION NAVIGATION
+  // 1. LOBBY NAVIGATION
   // ==========================================
   const lobbyViews = {
     home: document.getElementById('view-home'),
     friends: document.getElementById('view-friends'),
     offline: document.getElementById('view-offline'),
+    social: document.getElementById('view-social'),
+    profile: document.getElementById('view-profile'),
     ranks: document.getElementById('view-ranks')
   };
 
@@ -157,16 +189,19 @@
     document.querySelectorAll('.bnav-btn[data-bnav]').forEach(btn => {
       const target = btn.dataset.bnav;
       const isHomeFamily = target === 'home' && (viewName === 'home' || viewName === 'friends' || viewName === 'offline');
-      btn.classList.toggle('active', target === viewName || isHomeFamily);
+      const isProfileFamily = target === 'profile' && (viewName === 'profile' || viewName === 'ranks');
+      btn.classList.toggle('active', target === viewName || isHomeFamily || isProfileFamily);
     });
 
-    if (viewName === 'ranks') {
-      fetchLeaderboard();
-    }
+    if (viewName === 'ranks') fetchLeaderboard();
+    if (viewName === 'profile') renderProfileStats();
+    if (viewName === 'social') refreshSocialHub();
   }
 
   document.getElementById('btn-open-friends-section').onclick = () => switchLobbyView('friends');
   document.getElementById('btn-open-offline-section').onclick = () => switchLobbyView('offline');
+  document.getElementById('btn-header-profile').onclick = () => switchLobbyView('profile');
+  document.getElementById('btn-profile-open-ranks').onclick = () => switchLobbyView('ranks');
 
   document.querySelectorAll('[data-nav-back]').forEach(btn => {
     btn.onclick = () => switchLobbyView(btn.dataset.navBack);
@@ -177,9 +212,8 @@
   });
 
   document.getElementById('btn-nav-shop').onclick = () => openShopModal('strikers');
-  document.getElementById('btn-nav-settings').onclick = () => openSettingsModal();
+  document.getElementById('btn-header-settings').onclick = () => openSettingsModal();
 
-  // Bot difficulty card selector
   let selectedBotDifficulty = 'pro';
   document.querySelectorAll('#bot-diff-selector .diff-card').forEach(card => {
     card.onclick = () => {
@@ -190,7 +224,7 @@
   });
 
   // ==========================================
-  // 1. IN-GAME MODAL, INVITE & TOAST SYSTEM
+  // 2. IN-GAME MODAL, INVITE & TOAST SYSTEM
   // ==========================================
   let floatingToastTimer = null;
 
@@ -227,10 +261,11 @@
   };
 
   // ==========================================
-  // 2. STRONG PBKDF2 AUTH & CLOUD DATABASE
+  // 3. PROFILE & CLOUD DATABASE
   // ==========================================
   let profile = {
     isGuest: true,
+    uniqueId: generateUniquePlayerId(),
     email: '',
     displayName: 'Guest',
     salt: '',
@@ -239,6 +274,10 @@
     xp: 0,
     wins: 0,
     matches: 0,
+    pucksSunk: 0,
+    queensCovered: 0,
+    bestStreak: 0,
+    currentWinStreak: 0,
     unlocked: ['ivory'],
     equipped: 'ivory',
     unlockedPucks: ['classic_wood'],
@@ -302,17 +341,59 @@
     pill.classList.toggle('offline', !isOnline);
   }
 
+  function getRankTitle(level) {
+    if (level >= 20) return 'CARROM EMPEROR';
+    if (level >= 12) return 'GRANDMASTER';
+    if (level >= 7) return 'TOURNAMENT PRO';
+    if (level >= 3) return 'CLUB CONTENDER';
+    return 'ROOKIE STRIKER';
+  }
+
+  function renderProfileStats() {
+    const level = Math.floor((profile.xp || 0) / 300) + 1;
+    const xpInLevel = (profile.xp || 0) % 300;
+    const matches = profile.matches || 0;
+    const wins = profile.wins || 0;
+    const losses = Math.max(0, matches - wins);
+    const winRate = matches > 0 ? Math.round((wins / matches) * 100) : 0;
+
+    document.getElementById('prof-display-name').textContent = profile.displayName;
+    document.getElementById('prof-email-sub').textContent = profile.isGuest
+      ? 'Guest Profile (Link Gmail in Settings to add friends)'
+      : profile.email;
+    document.getElementById('prof-unique-id').textContent = profile.uniqueId;
+
+    document.getElementById('prof-rank-title').textContent = `LEVEL ${level} • ${getRankTitle(level)}`;
+    document.getElementById('prof-xp-numbers').textContent = `${xpInLevel} / 300 XP`;
+    document.getElementById('prof-xp-fill').style.width = `${Math.round((xpInLevel / 300) * 100)}%`;
+
+    document.getElementById('stat-matches').textContent = matches;
+    document.getElementById('stat-wins').textContent = wins;
+    document.getElementById('stat-losses').textContent = losses;
+    document.getElementById('stat-winrate').textContent = `${winRate}%`;
+    document.getElementById('stat-pucks').textContent = profile.pucksSunk || 0;
+    document.getElementById('stat-queens').textContent = profile.queensCovered || 0;
+    document.getElementById('stat-best-streak').textContent = profile.bestStreak || 0;
+    document.getElementById('stat-cur-streak').textContent = `${profile.currentWinStreak || 0} 🔥`;
+
+    document.getElementById('prof-equipped-striker').textContent = getActiveStrikerObj(profile.equipped).name;
+    document.getElementById('prof-equipped-pucks').textContent = getActivePuckSetObj(profile.equippedPuck).name;
+  }
+
   function updateAccountUI() {
-    const level = Math.floor(profile.xp / 300) + 1;
+    if (!profile.uniqueId) {
+      profile.uniqueId = generateUniquePlayerId(profile.displayName);
+    }
+    const level = Math.floor((profile.xp || 0) / 300) + 1;
     document.getElementById('ui-level').textContent = level;
     document.getElementById('ui-coins').textContent = profile.coins;
     const shopCoins = document.getElementById('shop-coins-display');
     if (shopCoins) shopCoins.textContent = profile.coins;
 
-    document.getElementById('ui-player-tag').textContent = profile.displayName;
-    document.getElementById('ui-account-type').textContent = profile.isGuest
-      ? 'Guest Mode (Local Only)'
-      : `${profile.email} • Cloud Synced`;
+    document.getElementById('header-player-name').textContent = profile.displayName;
+    document.getElementById('header-player-uid').textContent = `ID: ${profile.uniqueId}`;
+    document.getElementById('social-my-uid').textContent = profile.uniqueId;
+    renderProfileStats();
   }
 
   async function saveProfile() {
@@ -332,39 +413,381 @@
     const key = getPlayerKey(profile.displayName);
     setDbStatus('⏳ SAVING...', true);
     try {
+      const payload = {
+        uniqueId: profile.uniqueId,
+        displayName: profile.displayName,
+        email: profile.email,
+        salt: profile.salt,
+        passwordHash: profile.passwordHash,
+        coins: profile.coins,
+        xp: profile.xp,
+        wins: profile.wins || 0,
+        matches: profile.matches || 0,
+        pucksSunk: profile.pucksSunk || 0,
+        queensCovered: profile.queensCovered || 0,
+        bestStreak: profile.bestStreak || 0,
+        currentWinStreak: profile.currentWinStreak || 0,
+        unlocked: profile.unlocked,
+        equipped: profile.equipped,
+        unlockedPucks: profile.unlockedPucks,
+        equippedPuck: profile.equippedPuck,
+        updatedAt: Date.now()
+      };
+
       const res = await fetch(`${FIREBASE_DB_URL}/players/${key}.json`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          displayName: profile.displayName,
-          email: profile.email,
-          salt: profile.salt,
-          passwordHash: profile.passwordHash,
-          coins: profile.coins,
-          xp: profile.xp,
-          wins: profile.wins || 0,
-          matches: profile.matches || 0,
-          unlocked: profile.unlocked,
-          equipped: profile.equipped,
-          unlockedPucks: profile.unlockedPucks,
-          equippedPuck: profile.equippedPuck,
-          updatedAt: Date.now()
-        })
+        body: JSON.stringify(payload)
       });
       if (!res.ok) throw new Error('Firebase write error');
+
+      const indexWrites = [
+        fetch(`${FIREBASE_DB_URL}/idLookup/${profile.uniqueId}.json`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ key, displayName: profile.displayName, uniqueId: profile.uniqueId })
+        })
+      ];
+
+      if (profile.email) {
+        indexWrites.push(
+          fetch(`${FIREBASE_DB_URL}/emailLookup/${encodeEmailKey(profile.email)}.json`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ key, displayName: profile.displayName })
+          })
+        );
+      }
+
+      await Promise.all(indexWrites).catch(() => {});
       setDbStatus('☁️ CLOUD SYNCED', true);
-      fetchLeaderboard();
     } catch (_) {
       setDbStatus('⚠️ OFFLINE CACHE', false);
     }
   }
+
+  function copyMyUniqueId() {
+    navigator.clipboard?.writeText(profile.uniqueId);
+    showFloatingToast(`Copied ID: ${profile.uniqueId}`);
+  }
+
+  document.getElementById('btn-copy-uid-social').onclick = copyMyUniqueId;
+  document.getElementById('btn-copy-uid-profile').onclick = copyMyUniqueId;
+
+  // ==========================================
+  // 4. FRIENDS SYSTEM & DIRECT CHALLENGE INVITES
+  // ==========================================
+  let socialPollTimer = null;
+  let handledIncomingChallengeTs = 0;
+  let pendingIncomingChallenge = null;
+
+  async function resolveTargetPlayer(rawQuery) {
+    const cleaned = rawQuery.trim();
+    if (!cleaned) return null;
+
+    let normalizedId = cleaned.toUpperCase();
+    if (/^[A-Z0-9]{6}$/.test(normalizedId)) normalizedId = `CP-${normalizedId}`;
+
+    if (/^CP-[A-Z0-9]{6}$/.test(normalizedId)) {
+      const idxRes = await fetch(`${FIREBASE_DB_URL}/idLookup/${normalizedId}.json`);
+      const idxData = idxRes.ok ? await idxRes.json() : null;
+      if (idxData && idxData.key) {
+        const pRes = await fetch(`${FIREBASE_DB_URL}/players/${idxData.key}.json`);
+        const pData = pRes.ok ? await pRes.json() : null;
+        if (pData) return { key: idxData.key, uniqueId: normalizedId, ...pData };
+      }
+    }
+
+    const directKey = getPlayerKey(cleaned);
+    const dRes = await fetch(`${FIREBASE_DB_URL}/players/${directKey}.json`);
+    const dData = dRes.ok ? await dRes.json() : null;
+    if (dData && dData.displayName) {
+      return {
+        key: directKey,
+        uniqueId: dData.uniqueId || generateUniquePlayerId(dData.displayName),
+        ...dData
+      };
+    }
+
+    return null;
+  }
+
+  document.getElementById('btn-send-friend-req').onclick = async () => {
+    if (profile.isGuest) {
+      return showGameAlert(
+        'CLOUD ACCOUNT REQUIRED',
+        'Link your Gmail in Settings (⚙️) to add friends by Unique ID and send challenges!',
+        '👥'
+      );
+    }
+
+    const inputEl = document.getElementById('friend-search-input');
+    const query = inputEl.value.trim();
+    if (!query) return showFloatingToast('Enter a Unique ID or Player Tag');
+
+    const btn = document.getElementById('btn-send-friend-req');
+    btn.disabled = true;
+    btn.textContent = '...';
+
+    try {
+      const target = await resolveTargetPlayer(query);
+      if (!target) {
+        return showGameAlert('PLAYER NOT FOUND', `No player found matching "${query}". Check the Unique ID.`, '🔍');
+      }
+
+      const myKey = getPlayerKey(profile.displayName);
+      if (target.key === myKey) {
+        return showFloatingToast('You cannot add yourself');
+      }
+
+      const existingRes = await fetch(`${FIREBASE_DB_URL}/social/${myKey}/friends/${target.key}.json`);
+      const existing = existingRes.ok ? await existingRes.json() : null;
+      if (existing) {
+        return showFloatingToast(`${target.displayName} is already your friend!`);
+      }
+
+      await fetch(`${FIREBASE_DB_URL}/social/${target.key}/requests/${myKey}.json`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          fromKey: myKey,
+          fromName: profile.displayName,
+          fromUid: profile.uniqueId,
+          sentAt: Date.now()
+        })
+      });
+
+      inputEl.value = '';
+      window.sfx.playPocket(false);
+      showFloatingToast(`Friend request sent to ${target.displayName}!`);
+    } catch (_) {
+      showGameAlert('NETWORK ERROR', 'Unable to send friend request right now.', '📡');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'ADD';
+    }
+  };
+
+  async function acceptFriendRequest(req) {
+    if (profile.isGuest) return;
+    const myKey = getPlayerKey(profile.displayName);
+
+    await Promise.all([
+      fetch(`${FIREBASE_DB_URL}/social/${myKey}/friends/${req.fromKey}.json`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          key: req.fromKey,
+          displayName: req.fromName,
+          uniqueId: req.fromUid || generateUniquePlayerId(req.fromName),
+          addedAt: Date.now()
+        })
+      }),
+      fetch(`${FIREBASE_DB_URL}/social/${req.fromKey}/friends/${myKey}.json`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          key: myKey,
+          displayName: profile.displayName,
+          uniqueId: profile.uniqueId,
+          addedAt: Date.now()
+        })
+      }),
+      fetch(`${FIREBASE_DB_URL}/social/${myKey}/requests/${req.fromKey}.json`, {
+        method: 'DELETE'
+      })
+    ]);
+
+    window.sfx.playPocket(true);
+    showFloatingToast(`You & ${req.fromName} are now friends!`);
+    refreshSocialHub();
+  }
+
+  async function declineFriendRequest(fromKey) {
+    if (profile.isGuest) return;
+    const myKey = getPlayerKey(profile.displayName);
+    await fetch(`${FIREBASE_DB_URL}/social/${myKey}/requests/${fromKey}.json`, { method: 'DELETE' });
+    showFloatingToast('Request declined');
+    refreshSocialHub();
+  }
+
+  async function removeFriend(friendKey, friendName) {
+    if (profile.isGuest) return;
+    const myKey = getPlayerKey(profile.displayName);
+    await Promise.all([
+      fetch(`${FIREBASE_DB_URL}/social/${myKey}/friends/${friendKey}.json`, { method: 'DELETE' }),
+      fetch(`${FIREBASE_DB_URL}/social/${friendKey}/friends/${myKey}.json`, { method: 'DELETE' })
+    ]);
+    showFloatingToast(`Removed ${friendName}`);
+    refreshSocialHub();
+  }
+
+  async function challengeFriendDirectly(friend) {
+    if (profile.isGuest) return;
+    cleanupRoom(true);
+    const code = generateRoomCode();
+
+    showInviteModal({
+      title: `CHALLENGING ${friend.displayName.toUpperCase()}...`,
+      message: `Creating Room ${code} and sending live invite to ${friend.displayName} (${friend.uniqueId})...`,
+      showDecisionButtons: false
+    });
+
+    try {
+      await fetch(`${FIREBASE_DB_URL}/rooms/${code}.json`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          status: 'waiting',
+          ruleset: selectedRuleset,
+          p1Name: profile.displayName,
+          p1Striker: profile.equipped,
+          p1Puck: profile.equippedPuck,
+          createdAt: Date.now()
+        })
+      });
+
+      connectRoomStream(code, true);
+
+      await fetch(`${FIREBASE_DB_URL}/social/${friend.key}/challenge.json`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          roomCode: code,
+          fromKey: getPlayerKey(profile.displayName),
+          fromName: profile.displayName,
+          fromUid: profile.uniqueId,
+          ruleset: selectedRuleset,
+          ts: Date.now()
+        })
+      });
+    } catch (_) {
+      cleanupRoom(true);
+      showGameAlert('CHALLENGE FAILED', 'Could not reach friend. Try again.', '📡');
+    }
+  }
+
+  async function refreshSocialHub() {
+    const reqCard = document.getElementById('friend-requests-card');
+    const reqList = document.getElementById('friend-requests-list');
+    const friendsList = document.getElementById('friends-list');
+    const navDot = document.getElementById('nav-friend-badge');
+
+    if (profile.isGuest) {
+      reqCard.classList.add('hidden');
+      navDot.classList.add('hidden');
+      document.getElementById('friends-count-pill').textContent = '0';
+      friendsList.innerHTML = '<div class="lb-empty">Guest Mode: Link Gmail in Settings (⚙️) to add friends & send 1v1 invites!</div>';
+      return;
+    }
+
+    const myKey = getPlayerKey(profile.displayName);
+    try {
+      const res = await fetch(`${FIREBASE_DB_URL}/social/${myKey}.json`);
+      const socialData = res.ok ? (await res.json()) || {} : {};
+
+      const requests = Object.values(socialData.requests || {}).filter(r => r && r.fromKey);
+      document.getElementById('req-count-pill').textContent = requests.length;
+      navDot.classList.toggle('hidden', requests.length === 0);
+
+      if (requests.length > 0) {
+        reqCard.classList.remove('hidden');
+        reqList.innerHTML = '';
+        requests.forEach(req => {
+          const row = document.createElement('div');
+          row.className = 'friend-row';
+          row.innerHTML = `
+            <div class="friend-meta">
+              <strong>${req.fromName}</strong>
+              <span>ID: ${req.fromUid || 'CP-PLAYER'}</span>
+            </div>
+            <div class="friend-actions">
+              <button type="button" class="mini-btn" style="background:var(--emerald);color:#090d16">ACCEPT</button>
+              <button type="button" class="mini-btn danger-mini">✕</button>
+            </div>
+          `;
+          const [accBtn, decBtn] = row.querySelectorAll('button');
+          accBtn.onclick = () => acceptFriendRequest(req);
+          decBtn.onclick = () => declineFriendRequest(req.fromKey);
+          reqList.appendChild(row);
+        });
+      } else {
+        reqCard.classList.add('hidden');
+      }
+
+      const friends = Object.values(socialData.friends || {}).filter(f => f && f.key);
+      document.getElementById('friends-count-pill').textContent = friends.length;
+
+      if (friends.length === 0) {
+        friendsList.innerHTML = '<div class="lb-empty">No friends added yet. Share your Unique ID above!</div>';
+      } else {
+        friendsList.innerHTML = '';
+        friends.forEach(f => {
+          const row = document.createElement('div');
+          row.className = 'friend-row';
+          row.innerHTML = `
+            <div class="friend-meta">
+              <strong>${f.displayName}</strong>
+              <span>ID: ${f.uniqueId || 'CP-PLAYER'}</span>
+            </div>
+            <div class="friend-actions">
+              <button type="button" class="challenge-btn">⚔️ PLAY</button>
+              <button type="button" class="mini-btn danger-mini" title="Remove Friend">✕</button>
+            </div>
+          `;
+          const [playBtn, remBtn] = row.querySelectorAll('button');
+          playBtn.onclick = () => challengeFriendDirectly(f);
+          remBtn.onclick = () => removeFriend(f.key, f.displayName);
+          friendsList.appendChild(row);
+        });
+      }
+
+      const ch = socialData.challenge;
+      if (
+        ch &&
+        ch.roomCode &&
+        ch.ts &&
+        ch.ts > handledIncomingChallengeTs &&
+        Date.now() - ch.ts < 45000 &&
+        !screens.game.classList.contains('active')
+      ) {
+        handledIncomingChallengeTs = ch.ts;
+        pendingIncomingChallenge = ch;
+        window.sfx.playInviteChime();
+        showInviteModal({
+          title: 'FRIEND CHALLENGE!',
+          message: `${ch.fromName} (${ch.fromUid}) challenged you to a ${(ch.ruleset || 'classic').toUpperCase()} match!`,
+          showDecisionButtons: true
+        });
+      }
+    } catch (_) {}
+  }
+
+  function startSocialListener() {
+    if (socialPollTimer) clearInterval(socialPollTimer);
+    refreshSocialHub();
+    socialPollTimer = setInterval(() => {
+      if (!profile.isGuest && screens.menu.classList.contains('active')) {
+        refreshSocialHub();
+      }
+    }, 3500);
+  }
+
+  document.getElementById('btn-refresh-friends').onclick = () => {
+    refreshSocialHub();
+    showFloatingToast('Friends list synced');
+  };
 
   async function fetchLeaderboard() {
     const list = document.getElementById('leaderboard-list');
     if (!list) return;
 
     try {
-      const res = await fetch(`${FIREBASE_DB_URL}/players.json`);
+      const queryUrl = `${FIREBASE_DB_URL}/players.json?orderBy=${encodeURIComponent('"xp"')}&limitToLast=15`;
+      let res = await fetch(queryUrl);
+      if (!res.ok) {
+        res = await fetch(`${FIREBASE_DB_URL}/players.json`);
+      }
       if (!res.ok) throw new Error('Leaderboard fetch error');
       const all = await res.json();
       if (!all) {
@@ -395,12 +818,14 @@
 
   function enterLobby() {
     updateAccountUI();
-    fetchLeaderboard();
+    startSocialListener();
     switchLobbyView('home');
     showScreen('menu');
   }
 
-  // Auth Screen Listeners
+  // ==========================================
+  // 5. INDEXED AUTHENTICATION
+  // ==========================================
   let currentAuthTab = 'signin';
   const authErrorBox = document.getElementById('auth-error');
   const passInput = document.getElementById('auth-password');
@@ -482,22 +907,31 @@
 
       try {
         const key = getPlayerKey(rawUser);
-        const allRes = await fetch(`${FIREBASE_DB_URL}/players.json`);
-        if (!allRes.ok) throw new Error('Database unreachable.');
-        const allPlayers = (await allRes.json()) || {};
+        const emailKey = encodeEmailKey(email);
 
-        if (allPlayers[key] && allPlayers[key].passwordHash) {
+        const [tagRes, emailRes] = await Promise.all([
+          fetch(`${FIREBASE_DB_URL}/players/${key}.json`),
+          fetch(`${FIREBASE_DB_URL}/emailLookup/${emailKey}.json`)
+        ]);
+
+        if (!tagRes.ok) throw new Error('Database unreachable.');
+        const existingTag = await tagRes.json();
+        const existingEmail = emailRes.ok ? await emailRes.json() : null;
+
+        if (existingTag && existingTag.passwordHash) {
           return showAuthError('That Player Tag is already registered.');
         }
-        if (Object.values(allPlayers).some(p => p && p.email && p.email.toLowerCase() === email)) {
+        if (existingEmail && existingEmail.key) {
           return showAuthError('Gmail/Email already registered. Switch to SIGN IN.');
         }
 
         const salt = generateSaltHex();
         const passHash = await derivePasswordHash(rawPass, salt);
+        const uniqueId = generateUniquePlayerId(rawUser + '_' + Date.now());
 
         profile = {
           isGuest: false,
+          uniqueId,
           email,
           displayName: rawUser,
           salt,
@@ -506,6 +940,10 @@
           xp: 0,
           wins: 0,
           matches: 0,
+          pucksSunk: 0,
+          queensCovered: 0,
+          bestStreak: 0,
+          currentWinStreak: 0,
           unlocked: ['ivory'],
           equipped: 'ivory',
           unlockedPucks: ['classic_wood'],
@@ -528,19 +966,19 @@
       submitBtn.textContent = 'AUTHENTICATING...';
 
       try {
-        let account = null;
+        let targetKey = getPlayerKey(loginId);
         if (loginId.includes('@')) {
-          const allRes = await fetch(`${FIREBASE_DB_URL}/players.json`);
-          if (!allRes.ok) throw new Error('Database unreachable.');
-          const allPlayers = (await allRes.json()) || {};
-          account = Object.values(allPlayers).find(
-            p => p && p.email && p.email.toLowerCase() === loginId.toLowerCase()
-          );
-        } else {
-          const res = await fetch(`${FIREBASE_DB_URL}/players/${getPlayerKey(loginId)}.json`);
-          if (!res.ok) throw new Error('Database unreachable.');
-          account = await res.json();
+          const idxRes = await fetch(`${FIREBASE_DB_URL}/emailLookup/${encodeEmailKey(loginId)}.json`);
+          const idxData = idxRes.ok ? await idxRes.json() : null;
+          if (!idxData || !idxData.key) {
+            return showAuthError('No account linked to that Gmail.');
+          }
+          targetKey = idxData.key;
         }
+
+        const res = await fetch(`${FIREBASE_DB_URL}/players/${targetKey}.json`);
+        if (!res.ok) throw new Error('Database unreachable.');
+        const account = await res.json();
 
         if (!account || !account.passwordHash || !account.salt) {
           return showAuthError('Account not found.');
@@ -553,6 +991,7 @@
 
         profile = {
           isGuest: false,
+          uniqueId: account.uniqueId || generateUniquePlayerId(account.displayName),
           email: account.email || '',
           displayName: account.displayName,
           salt: account.salt,
@@ -561,6 +1000,10 @@
           xp: account.xp || 0,
           wins: account.wins || 0,
           matches: account.matches || 0,
+          pucksSunk: account.pucksSunk || 0,
+          queensCovered: account.queensCovered || 0,
+          bestStreak: account.bestStreak || 0,
+          currentWinStreak: account.currentWinStreak || 0,
           unlocked: Array.isArray(account.unlocked) ? account.unlocked : ['ivory'],
           equipped: account.equipped || 'ivory',
           unlockedPucks: Array.isArray(account.unlockedPucks) ? account.unlockedPucks : ['classic_wood'],
@@ -571,7 +1014,7 @@
           username: profile.displayName,
           passwordHash: profile.passwordHash
         }));
-        setDbStatus('☁️ CLOUD LOADED', true);
+        await saveProfile();
         enterLobby();
       } catch (err) {
         showAuthError(err.message || 'Sign in failed.');
@@ -587,6 +1030,11 @@
     const savedGuest = JSON.parse(localStorage.getItem('carrom_pro_guest') || 'null');
     if (savedGuest && typeof savedGuest.coins === 'number') {
       profile = {
+        uniqueId: savedGuest.uniqueId || generateUniquePlayerId(savedGuest.displayName),
+        pucksSunk: 0,
+        queensCovered: 0,
+        bestStreak: 0,
+        currentWinStreak: 0,
         unlockedPucks: ['classic_wood'],
         equippedPuck: 'classic_wood',
         ...savedGuest,
@@ -594,16 +1042,22 @@
       };
     } else {
       const guestNum = Math.floor(100 + Math.random() * 899);
+      const guestName = `Guest_${guestNum}`;
       profile = {
         isGuest: true,
+        uniqueId: generateUniquePlayerId(guestName),
         email: '',
-        displayName: `Guest_${guestNum}`,
+        displayName: guestName,
         salt: '',
         passwordHash: '',
         coins: 500,
         xp: 0,
         wins: 0,
         matches: 0,
+        pucksSunk: 0,
+        queensCovered: 0,
+        bestStreak: 0,
+        currentWinStreak: 0,
         unlocked: ['ivory'],
         equipped: 'ivory',
         unlockedPucks: ['classic_wood'],
@@ -617,6 +1071,7 @@
 
   function performLogout() {
     localStorage.removeItem('carrom_pro_session');
+    if (socialPollTimer) clearInterval(socialPollTimer);
     cleanupRoom(true);
     document.getElementById('settings-modal').classList.add('hidden');
     document.getElementById('shop-modal').classList.add('hidden');
@@ -630,12 +1085,18 @@
     const saved = JSON.parse(localStorage.getItem('carrom_pro_session') || 'null');
     if (!saved || !saved.username || !saved.passwordHash) return false;
     try {
-      const res = await fetch(`${FIREBASE_DB_URL}/players/${getPlayerKey(saved.username)}.json`);
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 3500);
+      const res = await fetch(`${FIREBASE_DB_URL}/players/${getPlayerKey(saved.username)}.json`, {
+        signal: controller.signal
+      });
+      clearTimeout(timeout);
       if (!res.ok) return false;
       const data = await res.json();
       if (data && data.passwordHash === saved.passwordHash) {
         profile = {
           isGuest: false,
+          uniqueId: data.uniqueId || generateUniquePlayerId(data.displayName || saved.username),
           email: data.email || '',
           displayName: data.displayName || saved.username,
           salt: data.salt || '',
@@ -644,6 +1105,10 @@
           xp: data.xp || 0,
           wins: data.wins || 0,
           matches: data.matches || 0,
+          pucksSunk: data.pucksSunk || 0,
+          queensCovered: data.queensCovered || 0,
+          bestStreak: data.bestStreak || 0,
+          currentWinStreak: data.currentWinStreak || 0,
           unlocked: Array.isArray(data.unlocked) ? data.unlocked : ['ivory'],
           equipped: data.equipped || 'ivory',
           unlockedPucks: Array.isArray(data.unlockedPucks) ? data.unlockedPucks : ['classic_wood'],
@@ -657,7 +1122,7 @@
   }
 
   // ==========================================
-  // 3. SHOP SYSTEM (ALL STRIKER & PUCK CUSTOMIZATION)
+  // 6. SHOP SYSTEM
   // ==========================================
   let currentShopTab = 'strikers';
 
@@ -665,8 +1130,9 @@
     return STRIKERS.find(s => s.id === id) || STRIKERS[0];
   }
 
-  function getActivePuckSetObj() {
-    return PUCK_SETS.find(p => p.id === profile.equippedPuck) || PUCK_SETS[0];
+  function getActivePuckSetObj(id) {
+    const targetId = id || (state && state.arenaPuckSet) || profile.equippedPuck;
+    return PUCK_SETS.find(p => p.id === targetId) || PUCK_SETS[0];
   }
 
   function openShopModal(defaultTab = 'strikers') {
@@ -725,7 +1191,7 @@
             }
             saveProfile();
             renderShopItems();
-            showFloatingToast(`Equipped ${s.name} (${s.aimRange}px Aim)`);
+            showFloatingToast(`Equipped ${s.name}`);
           } else if (profile.coins >= s.cost) {
             profile.coins -= s.cost;
             profile.unlocked.push(s.id);
@@ -779,6 +1245,7 @@
           window.sfx.init();
           if (unlocked) {
             profile.equippedPuck = p.id;
+            state.arenaPuckSet = p.id;
             saveProfile();
             renderShopItems();
             showFloatingToast(`Equipped ${p.name} Pucks`);
@@ -786,6 +1253,7 @@
             profile.coins -= p.cost;
             profile.unlockedPucks.push(p.id);
             profile.equippedPuck = p.id;
+            state.arenaPuckSet = p.id;
             saveProfile();
             renderShopItems();
             window.sfx.playPocket(true);
@@ -819,7 +1287,7 @@
   };
 
   // ==========================================
-  // 4. SETTINGS MODAL (SOUND, GMAIL LINK, CREDITS, LOGOUT, DELETE)
+  // 7. SETTINGS MODAL
   // ==========================================
   function openSettingsModal() {
     window.sfx.init();
@@ -830,7 +1298,7 @@
     const gmailStatus = document.getElementById('setting-gmail-status');
     const guestConnectForm = document.getElementById('guest-connect-form');
     if (profile.isGuest) {
-      gmailStatus.textContent = 'Guest Mode — Link Gmail to save coins & pucks in the cloud';
+      gmailStatus.textContent = 'Guest Mode — Link Gmail to save coins & add friends';
       guestConnectForm.classList.remove('hidden');
     } else {
       gmailStatus.textContent = `Connected: ${profile.email} (${profile.displayName})`;
@@ -857,10 +1325,10 @@
     const rawPass = document.getElementById('connect-pass-input').value;
 
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      return showGameAlert('INVALID GMAIL', 'Please enter a valid Gmail address (e.g. name@gmail.com).', '📧');
+      return showGameAlert('INVALID GMAIL', 'Please enter a valid Gmail address.', '📧');
     }
     if (!/^[a-zA-Z0-9_-]{3,16}$/.test(rawUser)) {
-      return showGameAlert('INVALID TAG', 'Player Tag must be 3–16 characters (letters, numbers, _ or -).', '🏷️');
+      return showGameAlert('INVALID TAG', 'Player Tag must be 3–16 characters.', '🏷️');
     }
     if (!evaluatePasswordStrength(rawPass).valid) {
       return showGameAlert('WEAK PASSWORD', 'Use 8+ chars with Uppercase, Lowercase, Number & Symbol.', '🔒');
@@ -872,13 +1340,19 @@
 
     try {
       const key = getPlayerKey(rawUser);
-      const allRes = await fetch(`${FIREBASE_DB_URL}/players.json`);
-      const allPlayers = allRes.ok ? (await allRes.json()) || {} : {};
+      const emailKey = encodeEmailKey(email);
+      const [tagRes, emailRes] = await Promise.all([
+        fetch(`${FIREBASE_DB_URL}/players/${key}.json`),
+        fetch(`${FIREBASE_DB_URL}/emailLookup/${emailKey}.json`)
+      ]);
 
-      if (allPlayers[key] && allPlayers[key].passwordHash) {
+      const existingTag = tagRes.ok ? await tagRes.json() : null;
+      const existingEmail = emailRes.ok ? await emailRes.json() : null;
+
+      if (existingTag && existingTag.passwordHash) {
         return showGameAlert('TAG TAKEN', 'That Player Tag already exists. Pick another one.', '⚠️');
       }
-      if (Object.values(allPlayers).some(p => p && p.email && p.email.toLowerCase() === email)) {
+      if (existingEmail && existingEmail.key) {
         return showGameAlert('GMAIL IN USE', 'This Gmail is already linked to another account.', '📧');
       }
 
@@ -896,6 +1370,7 @@
       localStorage.removeItem('carrom_pro_guest');
       await saveProfile();
       openSettingsModal();
+      refreshSocialHub();
       showFloatingToast(`Connected to ${email}!`);
     } catch (_) {
       showGameAlert('CONNECTION ERROR', 'Could not reach cloud server. Try again.', '📡');
@@ -926,14 +1401,24 @@
     try {
       if (!profile.isGuest) {
         const key = getPlayerKey(profile.displayName);
-        await fetch(`${FIREBASE_DB_URL}/players/${key}.json`, { method: 'DELETE' }).catch(() => {});
+        const deletions = [
+          fetch(`${FIREBASE_DB_URL}/players/${key}.json`, { method: 'DELETE' }),
+          fetch(`${FIREBASE_DB_URL}/social/${key}.json`, { method: 'DELETE' }),
+          fetch(`${FIREBASE_DB_URL}/idLookup/${profile.uniqueId}.json`, { method: 'DELETE' })
+        ];
+        if (profile.email) {
+          deletions.push(fetch(`${FIREBASE_DB_URL}/emailLookup/${encodeEmailKey(profile.email)}.json`, { method: 'DELETE' }));
+        }
+        await Promise.all(deletions).catch(() => {});
       }
       localStorage.removeItem('carrom_pro_session');
       localStorage.removeItem('carrom_pro_guest');
+      if (socialPollTimer) clearInterval(socialPollTimer);
       cleanupRoom(true);
 
       profile = {
         isGuest: true,
+        uniqueId: generateUniquePlayerId(),
         email: '',
         displayName: 'Guest',
         salt: '',
@@ -942,6 +1427,10 @@
         xp: 0,
         wins: 0,
         matches: 0,
+        pucksSunk: 0,
+        queensCovered: 0,
+        bestStreak: 0,
+        currentWinStreak: 0,
         unlocked: ['ivory'],
         equipped: 'ivory',
         unlockedPucks: ['classic_wood'],
@@ -960,7 +1449,7 @@
   };
 
   // ==========================================
-  // 5. REALTIME SSE STREAMING + ORDERED EVENTS MULTIPLAYER
+  // 8. REALTIME MULTIPLAYER & PRIVATE ROOMS
   // ==========================================
   let activeRoomCode = null;
   let isRoomHost = false;
@@ -972,7 +1461,8 @@
   let lastAimTimestamp = 0;
   let pendingRoomSnapshot = null;
   let invitePromptShownForGuest = '';
-  let turnFailsafeTimer = null;
+  let shotClockTimerId = null;
+  let shotClockRemaining = ONLINE_TURN_SECONDS;
 
   function generateRoomCode() {
     const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -981,7 +1471,71 @@
     return code;
   }
 
+  function startOnlineShotClock() {
+    stopOnlineShotClock();
+    if (state.mode !== 'online' || state.phase === 'gameover') return;
+
+    const pill = document.getElementById('shotclock-pill');
+    shotClockRemaining = ONLINE_TURN_SECONDS;
+    pill.textContent = `⏱️ ${shotClockRemaining}s`;
+    pill.classList.remove('hidden', 'urgent');
+
+    shotClockTimerId = setInterval(() => {
+      if (state.phase === 'gameover' || state.mode !== 'online') {
+        stopOnlineShotClock();
+        return;
+      }
+      if (state.phase === 'moving') return;
+
+      shotClockRemaining--;
+      pill.textContent = `⏱️ ${Math.max(0, shotClockRemaining)}s`;
+      pill.classList.toggle('urgent', shotClockRemaining <= 7);
+
+      if (shotClockRemaining <= 0) {
+        stopOnlineShotClock();
+        if (state.turn === state.myRole && state.phase === 'aim') {
+          window.sfx.playFoul();
+          state.turn = state.turn === 1 ? 2 : 1;
+          state.streak = 1;
+          resetStrikerForTurn();
+          updateHUD();
+          sendOrderedEvent({
+            type: 'sync_state',
+            turn: state.turn,
+            queenState: state.queenState,
+            coins: state.coins.map(c => ({ id: c.id, x: c.x, y: c.y, pocketed: c.pocketed }))
+          });
+          showToast('SHOT CLOCK EXPIRED — TURN PASSED');
+          startOnlineShotClock();
+        } else if (state.turn !== state.myRole) {
+          state.turn = state.myRole;
+          state.phase = 'aim';
+          resetStrikerForTurn();
+          updateHUD();
+          sendOrderedEvent({
+            type: 'sync_state',
+            turn: state.myRole,
+            queenState: state.queenState,
+            coins: state.coins.map(c => ({ id: c.id, x: c.x, y: c.y, pocketed: c.pocketed }))
+          });
+          showToast('OPPONENT TIMED OUT — YOUR TURN!');
+          startOnlineShotClock();
+        }
+      }
+    }, 1000);
+  }
+
+  function stopOnlineShotClock() {
+    if (shotClockTimerId) {
+      clearInterval(shotClockTimerId);
+      shotClockTimerId = null;
+    }
+    const pill = document.getElementById('shotclock-pill');
+    if (pill) pill.classList.add('hidden');
+  }
+
   function cleanupRoom(deleteRemote = true) {
+    stopOnlineShotClock();
     if (roomEventSource) {
       roomEventSource.close();
       roomEventSource = null;
@@ -990,12 +1544,11 @@
       clearInterval(backupPollTimer);
       backupPollTimer = null;
     }
-    if (turnFailsafeTimer) {
-      clearTimeout(turnFailsafeTimer);
-      turnFailsafeTimer = null;
-    }
     hideInviteModal();
     document.getElementById('room-status-box').classList.add('hidden');
+    const roomHudPill = document.getElementById('room-code-hud-pill');
+    if (roomHudPill) roomHudPill.classList.add('hidden');
+
     if (activeRoomCode && deleteRemote) {
       const codeToRemove = activeRoomCode;
       fetch(`${FIREBASE_DB_URL}/rooms/${codeToRemove}.json`, { method: 'DELETE' }).catch(() => {});
@@ -1007,12 +1560,13 @@
     lastAimTimestamp = 0;
     pendingRoomSnapshot = null;
     invitePromptShownForGuest = '';
+    pendingIncomingChallenge = null;
   }
 
   function sendAimLive(x, drag) {
     if (!activeRoomCode || state.mode !== 'online') return;
     const now = performance.now();
-    if (drag !== null && now - lastAimPushMs < 75) return;
+    if (drag !== null && now - lastAimPushMs < 95) return;
     lastAimPushMs = now;
     fetch(`${FIREBASE_DB_URL}/rooms/${activeRoomCode}/aim.json`, {
       method: 'PUT',
@@ -1042,9 +1596,10 @@
       const wasInGame = screens.game.classList.contains('active');
       const wasWaitingInvite = !document.getElementById('invite-modal').classList.contains('hidden');
       cleanupRoom(false);
-      if (wasInGame) {
+      if (wasInGame && state.phase !== 'gameover') {
+        document.getElementById('quit-confirm-modal').classList.add('hidden');
         showScreen('menu');
-        showGameAlert('MATCH ENDED', 'The room was closed or your opponent left.', '🚪');
+        showGameAlert('OPPONENT LEFT ROOM', 'Your opponent exited the private room.', '🚪');
       } else if (wasWaitingInvite) {
         showGameAlert('INVITATION DECLINED', 'The room host declined or closed the match request.', '❌');
       }
@@ -1082,7 +1637,8 @@
         p1Name: room.p1Name,
         p2Name: room.p2Name,
         p1Striker: room.p1Striker,
-        p2Striker: room.p2Striker
+        p2Striker: room.p2Striker,
+        arenaPuckSet: room.p1Puck || profile.equippedPuck
       });
     }
 
@@ -1109,10 +1665,8 @@
         if (ev.senderRole === state.myRole) continue;
 
         if (ev.type === 'take_shot') {
-          if (turnFailsafeTimer) { clearTimeout(turnFailsafeTimer); turnFailsafeTimer = null; }
           launchStriker(ev.x, ev.y, ev.vx, ev.vy);
         } else if (ev.type === 'sync_state') {
-          if (turnFailsafeTimer) { clearTimeout(turnFailsafeTimer); turnFailsafeTimer = null; }
           state.turn = ev.turn;
           state.queenState = ev.queenState;
           state.phase = 'aim';
@@ -1131,10 +1685,16 @@
           });
           resetStrikerForTurn();
           updateHUD();
+          startOnlineShotClock();
           const activeName = state.turn === 1 ? state.p1Name : state.p2Name;
           showToast(state.turn === state.myRole ? 'YOUR TURN — DRAG STRIKER!' : `${activeName.toUpperCase()}'S TURN`);
         } else if (ev.type === 'emote') {
           showEmoteBubble(ev.emote);
+        } else if (ev.type === 'forfeit') {
+          if (state.phase !== 'gameover') {
+            document.getElementById('quit-confirm-modal').classList.add('hidden');
+            finishMatch(state.myRole, `${ev.fromName || 'Opponent'} forfeited the match!`);
+          }
         } else if (ev.type === 'rematch') {
           document.getElementById('gameover-modal').classList.add('hidden');
           startMatch({
@@ -1144,7 +1704,8 @@
             p1Name: state.p1Name,
             p2Name: state.p2Name,
             p1Striker: state.p1Striker,
-            p2Striker: state.p2Striker
+            p2Striker: state.p2Striker,
+            arenaPuckSet: state.arenaPuckSet
           });
         }
       }
@@ -1191,10 +1752,96 @@
         const res = await fetch(`${FIREBASE_DB_URL}/rooms/${activeRoomCode}.json`);
         if (res.ok) handleRoomSnapshot(await res.json());
       } catch (_) {}
-    }, 1200);
+    }, 1600);
+  }
+
+  async function joinRoomByCode(rawCode, autoAcceptForFriend = false) {
+    cleanupRoom();
+    showInviteModal({
+      title: 'CONNECTING TO ARENA...',
+      message: `Joining Room ${rawCode}...`,
+      showDecisionButtons: false
+    });
+
+    try {
+      const res = await fetch(`${FIREBASE_DB_URL}/rooms/${rawCode}.json`);
+      if (!res.ok) throw new Error('Database error');
+      const room = await res.json();
+
+      if (!room || room.status !== 'waiting') {
+        hideInviteModal();
+        return showGameAlert(
+          'ROOM UNAVAILABLE',
+          'Room expired or another player is already inside.',
+          '🚫'
+        );
+      }
+
+      if (autoAcceptForFriend) {
+        const updatedRoom = {
+          ...room,
+          status: 'playing',
+          p2Name: profile.displayName,
+          p2Striker: profile.equipped,
+          events: null,
+          aim: null
+        };
+        await fetch(`${FIREBASE_DB_URL}/rooms/${rawCode}.json`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(updatedRoom)
+        });
+        connectRoomStream(rawCode, false);
+        hideInviteModal();
+        startMatch({
+          mode: 'online',
+          ruleset: updatedRoom.ruleset || 'classic',
+          myRole: 2,
+          p1Name: updatedRoom.p1Name,
+          p2Name: profile.displayName,
+          p1Striker: updatedRoom.p1Striker,
+          p2Striker: profile.equipped,
+          arenaPuckSet: updatedRoom.p1Puck || profile.equippedPuck
+        });
+        return;
+      }
+
+      await fetch(`${FIREBASE_DB_URL}/rooms/${rawCode}.json`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          status: 'requested',
+          p2Name: profile.displayName,
+          p2Striker: profile.equipped
+        })
+      });
+
+      showInviteModal({
+        title: 'WAITING FOR HOST...',
+        message: `Challenge sent to ${room.p1Name}! Waiting for them to accept or decline...`,
+        showDecisionButtons: false
+      });
+
+      connectRoomStream(rawCode, false);
+    } catch (_) {
+      hideInviteModal();
+      showGameAlert('CONNECTION ERROR', 'Unable to reach room. Check your internet connection.', '📡');
+    }
   }
 
   document.getElementById('btn-accept-invite').onclick = async () => {
+    if (pendingIncomingChallenge) {
+      const ch = pendingIncomingChallenge;
+      pendingIncomingChallenge = null;
+      hideInviteModal();
+      if (!profile.isGuest) {
+        const myKey = getPlayerKey(profile.displayName);
+        fetch(`${FIREBASE_DB_URL}/social/${myKey}/challenge.json`, { method: 'DELETE' }).catch(() => {});
+      }
+      await joinRoomByCode(ch.roomCode, true);
+      return;
+    }
+
     if (!activeRoomCode || !pendingRoomSnapshot) return;
     hideInviteModal();
     const updatedRoom = {
@@ -1215,11 +1862,23 @@
       p1Name: updatedRoom.p1Name,
       p2Name: updatedRoom.p2Name,
       p1Striker: updatedRoom.p1Striker,
-      p2Striker: updatedRoom.p2Striker
+      p2Striker: updatedRoom.p2Striker,
+      arenaPuckSet: updatedRoom.p1Puck || profile.equippedPuck
     });
   };
 
   document.getElementById('btn-decline-invite').onclick = async () => {
+    if (pendingIncomingChallenge) {
+      pendingIncomingChallenge = null;
+      hideInviteModal();
+      if (!profile.isGuest) {
+        const myKey = getPlayerKey(profile.displayName);
+        fetch(`${FIREBASE_DB_URL}/social/${myKey}/challenge.json`, { method: 'DELETE' }).catch(() => {});
+      }
+      showFloatingToast('Friend challenge declined');
+      return;
+    }
+
     if (!activeRoomCode) return;
     hideInviteModal();
     invitePromptShownForGuest = '';
@@ -1240,12 +1899,12 @@
   };
 
   document.getElementById('btn-cancel-invite').onclick = () => {
-    cleanupRoom(false);
+    cleanupRoom(true);
     showFloatingToast('Match request cancelled');
   };
 
   // ==========================================
-  // 6. CANVAS & RESPONSIVE SIZING
+  // 9. CANVAS & RESPONSIVE SIZING
   // ==========================================
   const canvas = document.getElementById('carrom-canvas');
   const boardStage = document.getElementById('board-stage');
@@ -1276,6 +1935,7 @@
     p2Name: 'Pro Bot',
     p1Striker: 'ivory',
     p2Striker: 'neon',
+    arenaPuckSet: 'classic_wood',
     coins: [],
     striker: null,
     queenState: 'board',
@@ -1283,6 +1943,7 @@
     blitzTime: 60,
     blitzTimerId: null,
     interactionMode: null,
+    dragStart: null,
     dragCurrent: null,
     remoteAim: null,
     particles: [],
@@ -1292,7 +1953,10 @@
     hitStopFrames: 0,
     shotPocketedOwn: false,
     shotPocketedQueen: false,
-    shotFoul: false
+    shotFoul: false,
+    matchPucksSunk: 0,
+    matchQueenCovered: false,
+    matchMaxStreak: 1
   };
 
   const screens = {
@@ -1303,8 +1967,10 @@
   };
 
   function showScreen(name) {
-    Object.values(screens).forEach(s => s.classList.remove('active'));
-    screens[name].classList.add('active');
+    Object.values(screens).forEach(s => {
+      if (s) s.classList.remove('active');
+    });
+    if (screens[name]) screens[name].classList.add('active');
     if (name === 'game') requestAnimationFrame(fitCanvasToStage);
   }
 
@@ -1328,27 +1994,38 @@
       { pct: 100, text: 'ARENA READY!' }
     ];
     let pct = 0;
+    let completed = false;
     const sessionPromise = tryRestoreSavedSession();
 
+    const finishLoading = (restored) => {
+      if (completed) return;
+      completed = true;
+      if (restored) enterLobby();
+      else showScreen('auth');
+    };
+
     const interval = setInterval(() => {
-      pct += 4;
-      bar.style.width = `${Math.min(100, pct)}%`;
+      pct += 5;
+      if (bar) bar.style.width = `${Math.min(100, pct)}%`;
       const step = steps.find(s => pct <= s.pct);
-      if (step) status.textContent = step.text;
+      if (step && status) status.textContent = step.text;
       if (pct >= 100) {
         clearInterval(interval);
-        sessionPromise.then((restored) => {
-          setTimeout(() => {
-            if (restored) enterLobby();
-            else showScreen('auth');
-          }, 220);
-        });
+        sessionPromise
+          .then((restored) => setTimeout(() => finishLoading(restored), 180))
+          .catch(() => finishLoading(false));
       }
-    }, 85);
+    }, 65);
+
+    // Hard failsafe: guarantee loader exits even if network stalls
+    setTimeout(() => {
+      clearInterval(interval);
+      finishLoading(false);
+    }, 3000);
   }
 
   // ==========================================
-  // 7. CARROM PHYSICS & RULES ENGINE
+  // 10. CARROM PHYSICS & RULES ENGINE
   // ==========================================
   function rackCoins() {
     const list = [];
@@ -1429,10 +2106,10 @@
     }
   }
 
-  function startMatch({ mode, ruleset, difficulty, myRole, p1Name, p2Name, p1Striker, p2Striker }) {
+  function startMatch({ mode, ruleset, difficulty, myRole, p1Name, p2Name, p1Striker, p2Striker, arenaPuckSet }) {
     window.sfx.init();
     if (state.blitzTimerId) clearInterval(state.blitzTimerId);
-    if (turnFailsafeTimer) clearTimeout(turnFailsafeTimer);
+    stopOnlineShotClock();
 
     state.mode = mode;
     state.ruleset = ruleset || 'classic';
@@ -1444,6 +2121,7 @@
     state.p2Name = p2Name || (mode === 'bot' ? `Bot (${state.difficulty})` : 'Player 2');
     state.p1Striker = p1Striker || profile.equipped;
     state.p2Striker = p2Striker || 'neon';
+    state.arenaPuckSet = arenaPuckSet || profile.equippedPuck;
     state.coins = rackCoins();
     state.queenState = 'board';
     state.streak = 1;
@@ -1453,10 +2131,24 @@
     state.floatingTexts = [];
     state.remoteAim = null;
     state.interactionMode = null;
+    state.dragStart = null;
+    state.dragCurrent = null;
+    state.matchPucksSunk = 0;
+    state.matchQueenCovered = false;
+    state.matchMaxStreak = 1;
 
     document.getElementById('gameover-modal').classList.add('hidden');
+    document.getElementById('quit-confirm-modal').classList.add('hidden');
     document.getElementById('hud-p1-name').textContent = state.p1Name;
     document.getElementById('hud-p2-name').textContent = state.p2Name;
+
+    const roomHudPill = document.getElementById('room-code-hud-pill');
+    if (state.mode === 'online' && activeRoomCode) {
+      roomHudPill.textContent = `ROOM: ${activeRoomCode}`;
+      roomHudPill.classList.remove('hidden');
+    } else {
+      roomHudPill.classList.add('hidden');
+    }
 
     const timerPill = document.getElementById('timer-pill');
     if (state.ruleset === 'blitz') {
@@ -1480,15 +2172,16 @@
     updateHUD();
     showScreen('game');
     if (state.mode === 'online') {
+      startOnlineShotClock();
       showToast(state.myRole === 1 ? 'YOUR BREAK — SLIDE & DRAG!' : `WAITING FOR ${state.p1Name.toUpperCase()}'S BREAK`);
     } else {
       showToast(`${state.p1Name.toUpperCase()}'S BREAK!`);
     }
   }
 
+  // Flip ONLY for Player 2 in Online Multiplayer; Pass & Play stays fixed
   function isBoardFlipped() {
     if (state.mode === 'online') return state.myRole === 2;
-    if (state.mode === 'local') return state.turn === 2;
     return false;
   }
 
@@ -1510,6 +2203,17 @@
     return { x, y };
   }
 
+  function getEffectiveAimPoint() {
+    if (!state.striker || !state.dragCurrent) return null;
+    if (!state.dragStart) return state.dragCurrent;
+    const deltaX = state.dragCurrent.x - state.dragStart.x;
+    const deltaY = state.dragCurrent.y - state.dragStart.y;
+    return {
+      x: state.striker.x + deltaX,
+      y: state.striker.y + deltaY
+    };
+  }
+
   document.getElementById('striker-slider').addEventListener('input', (e) => {
     if (!isMyInputAllowed() || !state.striker) return;
     let pct = Number(e.target.value) / 100;
@@ -1526,8 +2230,9 @@
     const pt = getBoardCoords(e.clientX, e.clientY);
     const distToStriker = Math.hypot(pt.x - state.striker.x, pt.y - state.striker.y);
 
-    if (distToStriker <= state.striker.r + 58) {
+    if (distToStriker <= state.striker.r + 68) {
       state.interactionMode = 'aim';
+      state.dragStart = pt;
       state.dragCurrent = pt;
       canvas.setPointerCapture(e.pointerId);
     } else if (
@@ -1556,23 +2261,27 @@
       sendAimLive(state.striker.x, null);
     } else if (state.interactionMode === 'aim') {
       state.dragCurrent = pt;
-      sendAimLive(state.striker.x, state.dragCurrent);
+      sendAimLive(state.striker.x, getEffectiveAimPoint());
     }
   });
 
   function releasePointer() {
     if (!state.interactionMode || !state.striker) return;
     const mode = state.interactionMode;
+    const aimPt = getEffectiveAimPoint();
     state.interactionMode = null;
+    state.dragStart = null;
+    state.dragCurrent = null;
 
-    if (mode === 'aim' && state.dragCurrent) {
-      const dx = state.striker.x - state.dragCurrent.x;
-      const dy = state.striker.y - state.dragCurrent.y;
+    if (mode === 'aim' && aimPt) {
+      const dx = state.striker.x - aimPt.x;
+      const dy = state.striker.y - aimPt.y;
       const pull = Math.min(MAX_PULL, Math.hypot(dx, dy));
 
       if (pull > 14) {
         const angle = Math.atan2(dy, dx);
-        const speed = (pull / MAX_PULL) * MAX_SPEED;
+        const normalized = pull / MAX_PULL;
+        const speed = Math.pow(normalized, 1.12) * MAX_SPEED;
         const vx = Math.cos(angle) * speed;
         const vy = Math.sin(angle) * speed;
 
@@ -1582,7 +2291,6 @@
         launchStriker(state.striker.x, state.striker.y, vx, vy);
       }
     }
-    state.dragCurrent = null;
   }
 
   canvas.addEventListener('pointerup', releasePointer);
@@ -1759,6 +2467,8 @@
     }
 
     const ownColor = state.turn === 1 ? 'white' : 'black';
+    const isMyTurn = state.mode === 'local' ? state.turn === 1 : state.turn === state.myRole;
+
     if (body.type === 'queen') {
       state.shotPocketedQueen = true;
       state.hitStopFrames = 4;
@@ -1767,6 +2477,7 @@
       spawnFloatingText(pocket.x, pocket.y, 'QUEEN +3!', '#f43f5e');
     } else if (body.type === ownColor) {
       state.shotPocketedOwn = true;
+      if (isMyTurn) state.matchPucksSunk++;
       window.sfx.playPocket(false);
       spawnParticles(pocket.x, pocket.y, '#34d399', 18);
       spawnFloatingText(pocket.x, pocket.y, `+${state.streak} PTS`, '#34d399');
@@ -1801,22 +2512,13 @@
   function evaluateTurnEnd() {
     if (state.mode === 'online' && state.turn !== state.myRole) {
       state.phase = 'waiting_sync';
-      if (turnFailsafeTimer) clearTimeout(turnFailsafeTimer);
-      turnFailsafeTimer = setTimeout(() => {
-        if (state.phase === 'waiting_sync') {
-          state.turn = state.myRole;
-          state.phase = 'aim';
-          resetStrikerForTurn();
-          updateHUD();
-          showToast('YOUR TURN (RECOVERED)');
-        }
-      }, 3200);
       return;
     }
 
     const ownColor = state.turn === 1 ? 'white' : 'black';
     const pendingKey = `pending_p${state.turn}`;
     const coveredKey = `covered_p${state.turn}`;
+    const isMyTurn = state.mode === 'local' ? state.turn === 1 : state.turn === state.myRole;
     let keepTurn = false;
 
     if (state.shotFoul) {
@@ -1831,6 +2533,7 @@
       if (state.queenState === pendingKey) {
         if (state.shotPocketedOwn) {
           state.queenState = coveredKey;
+          if (isMyTurn) state.matchQueenCovered = true;
           keepTurn = true;
           showToast('👑 QUEEN COVERED!');
         } else {
@@ -1846,6 +2549,7 @@
           showToast('NEED 1 COIN POCKETED BEFORE QUEEN');
         } else if (state.shotPocketedOwn) {
           state.queenState = coveredKey;
+          if (isMyTurn) state.matchQueenCovered = true;
           keepTurn = true;
           showToast('👑 INSTANT QUEEN COVER!');
         } else {
@@ -1856,6 +2560,7 @@
       } else if (state.shotPocketedOwn) {
         keepTurn = true;
         state.streak = Math.min(4, state.streak + 1);
+        if (isMyTurn) state.matchMaxStreak = Math.max(state.matchMaxStreak, state.streak);
         showToast(`NICE SHOT! ${state.streak}X STREAK CONTINUES`);
       } else {
         state.streak = 1;
@@ -1899,6 +2604,7 @@
     updateHUD();
 
     if (state.mode === 'online') {
+      startOnlineShotClock();
       sendOrderedEvent({
         type: 'sync_state',
         turn: state.turn,
@@ -2030,6 +2736,7 @@
   function finishMatch(winnerRole, subtitle) {
     state.phase = 'gameover';
     if (state.blitzTimerId) clearInterval(state.blitzTimerId);
+    stopOnlineShotClock();
 
     const won = state.mode === 'local' ? true : winnerRole === state.myRole;
     const coinsEarned = won ? 150 : 40;
@@ -2038,7 +2745,16 @@
     profile.coins += coinsEarned;
     profile.xp += xpEarned;
     profile.matches = (profile.matches || 0) + 1;
-    if (won) profile.wins = (profile.wins || 0) + 1;
+    profile.pucksSunk = (profile.pucksSunk || 0) + state.matchPucksSunk;
+    if (state.matchQueenCovered) profile.queensCovered = (profile.queensCovered || 0) + 1;
+    profile.bestStreak = Math.max(profile.bestStreak || 0, state.matchMaxStreak);
+
+    if (won) {
+      profile.wins = (profile.wins || 0) + 1;
+      profile.currentWinStreak = (profile.currentWinStreak || 0) + 1;
+    } else {
+      profile.currentWinStreak = 0;
+    }
     saveProfile();
 
     const winnerName = winnerRole === 1 ? state.p1Name : state.p2Name;
@@ -2079,7 +2795,7 @@
   }
 
   // ==========================================
-  // 8. PER-STRIKER SCALED AIM & BOARD RENDERING
+  // 11. AIM & BOARD RENDERING
   // ==========================================
   function traceStrikerSight(sx, sy, dirX, dirY, maxRange) {
     let bestT = maxRange;
@@ -2146,7 +2862,7 @@
     const powerRatio = pull / MAX_PULL;
 
     const skin = striker.skin || STRIKERS[0];
-    const baseRange = skin.aimRange || 260;
+    const baseRange = skin.aimRange || 270;
     const effectiveRange = baseRange * (0.45 + 0.55 * powerRatio);
     const sightColor = powerRatio > 0.88 ? '#fb7185' : skin.sightColor;
 
@@ -2409,7 +3125,7 @@
       ctx.stroke();
     }
 
-    const activeDrag = state.interactionMode === 'aim' && state.dragCurrent ? state.dragCurrent : state.remoteAim;
+    const activeDrag = state.interactionMode === 'aim' ? getEffectiveAimPoint() : state.remoteAim;
     if (state.striker && !state.striker.pocketed && activeDrag) {
       drawStrikerScaledAim(state.striker, activeDrag, nowMs);
     }
@@ -2532,7 +3248,7 @@
   }
 
   // ==========================================
-  // 9. LOBBY & ONLINE ROOM LISTENERS
+  // 12. LOBBY, PRIVATE ROOMS & QUIT CONFIRMATION
   // ==========================================
   document.getElementById('btn-refresh-lb').onclick = () => {
     fetchLeaderboard();
@@ -2549,11 +3265,23 @@
   });
 
   document.getElementById('btn-play-bot').onclick = () => {
-    startMatch({ mode: 'bot', ruleset: selectedRuleset, difficulty: selectedBotDifficulty, p1Name: profile.displayName });
+    startMatch({
+      mode: 'bot',
+      ruleset: selectedRuleset,
+      difficulty: selectedBotDifficulty,
+      p1Name: profile.displayName,
+      arenaPuckSet: profile.equippedPuck
+    });
   };
 
   document.getElementById('btn-play-local').onclick = () => {
-    startMatch({ mode: 'local', ruleset: selectedRuleset, p1Name: profile.displayName, p2Name: 'Player 2' });
+    startMatch({
+      mode: 'local',
+      ruleset: selectedRuleset,
+      p1Name: profile.displayName,
+      p2Name: 'Player 2',
+      arenaPuckSet: profile.equippedPuck
+    });
   };
 
   document.getElementById('btn-create-room').onclick = async () => {
@@ -2576,6 +3304,7 @@
           ruleset: selectedRuleset,
           p1Name: profile.displayName,
           p1Striker: profile.equipped,
+          p1Puck: profile.equippedPuck,
           createdAt: Date.now()
         })
       });
@@ -2604,49 +3333,7 @@
         '🔑'
       );
     }
-
-    cleanupRoom();
-    showInviteModal({
-      title: 'SENDING CHALLENGE...',
-      message: `Connecting to Room ${rawCode}...`,
-      showDecisionButtons: false
-    });
-
-    try {
-      const res = await fetch(`${FIREBASE_DB_URL}/rooms/${rawCode}.json`);
-      if (!res.ok) throw new Error('Database error');
-      const room = await res.json();
-
-      if (!room || room.status !== 'waiting') {
-        hideInviteModal();
-        return showGameAlert(
-          'ROOM UNAVAILABLE',
-          'Room not found or another player is already challenging the host.',
-          '🚫'
-        );
-      }
-
-      await fetch(`${FIREBASE_DB_URL}/rooms/${rawCode}.json`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          status: 'requested',
-          p2Name: profile.displayName,
-          p2Striker: profile.equipped
-        })
-      });
-
-      showInviteModal({
-        title: 'WAITING FOR HOST...',
-        message: `Challenge sent to ${room.p1Name}! Waiting for them to accept or decline...`,
-        showDecisionButtons: false
-      });
-
-      connectRoomStream(rawCode, false);
-    } catch (_) {
-      hideInviteModal();
-      showGameAlert('CONNECTION ERROR', 'Unable to reach room. Check your internet connection.', '📡');
-    }
+    await joinRoomByCode(rawCode, false);
   };
 
   document.getElementById('btn-copy-code').onclick = () => {
@@ -2657,6 +3344,20 @@
     setTimeout(() => { document.getElementById('btn-copy-code').textContent = 'COPY'; }, 1500);
   };
 
+  document.getElementById('btn-share-room').onclick = async () => {
+    const code = document.getElementById('display-room-code').textContent;
+    if (!code || code === '------' || code === '...') return;
+    const shareText = `Join my Carrom Pro 1v1 match! Room Code: ${code} — Play here: ${window.location.origin}`;
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: 'Carrom Pro Invite', text: shareText });
+        return;
+      } catch (_) {}
+    }
+    navigator.clipboard?.writeText(shareText);
+    showFloatingToast('Invite message copied to clipboard!');
+  };
+
   document.querySelectorAll('.emote-btn').forEach(btn => {
     btn.onclick = () => {
       const emote = btn.dataset.emote;
@@ -2665,11 +3366,37 @@
     };
   });
 
+  // Quit Match Warning Confirmation Flow
   document.getElementById('btn-quit-match').onclick = () => {
+    const titleEl = document.getElementById('quit-modal-title');
+    const msgEl = document.getElementById('quit-modal-msg');
+
+    if (state.mode === 'online') {
+      titleEl.textContent = 'FORFEIT PRIVATE ROOM?';
+      msgEl.textContent = `Leaving Room ${activeRoomCode || ''} will forfeit the match to your opponent and close the room. Are you sure?`;
+    } else {
+      titleEl.textContent = 'LEAVE MATCH?';
+      msgEl.textContent = 'Are you sure you want to quit this match? Your current match progress will be lost.';
+    }
+    document.getElementById('quit-confirm-modal').classList.remove('hidden');
+  };
+
+  document.getElementById('btn-quit-cancel').onclick = () => {
+    document.getElementById('quit-confirm-modal').classList.add('hidden');
+  };
+
+  document.getElementById('btn-quit-confirm').onclick = async () => {
+    document.getElementById('quit-confirm-modal').classList.add('hidden');
     if (state.blitzTimerId) clearInterval(state.blitzTimerId);
-    if (state.mode === 'online') cleanupRoom(true);
+
+    if (state.mode === 'online') {
+      await sendOrderedEvent({ type: 'forfeit', fromName: profile.displayName });
+      cleanupRoom(true);
+    }
+
     switchLobbyView('home');
     showScreen('menu');
+    showFloatingToast('Match ended');
   };
 
   document.getElementById('btn-rematch').onclick = () => {
@@ -2682,7 +3409,8 @@
       p1Name: state.p1Name,
       p2Name: state.p2Name,
       p1Striker: state.p1Striker,
-      p2Striker: state.p2Striker
+      p2Striker: state.p2Striker,
+      arenaPuckSet: state.arenaPuckSet
     });
   };
 
